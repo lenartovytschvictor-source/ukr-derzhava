@@ -2,7 +2,7 @@
 import { asset } from "../ui.js";
 import { S, B, OWNERS, isAdmin, isOwner, me, player, land, positionsOf, emailOf, ms, log } from "../store.js";
 import { render as rerender } from "../app.js";
-import { SEASONS, SEASON_IC, seasonMode, seasonNow, rainStart, PIECES, musicAuto, musicOff, musicCustom } from "../season.js";
+import { SEASONS, SEASON_IC, seasonMode, seasonNow, rainStart, PIECES, musicAuto, musicOff, musicCustom, trackUrl } from "../season.js";
 import { t } from "../i18n.js";
 import { esc, avatar, run, toast, confirmBox, fmtDate, normEmail, okEmail, profNum, today } from "../ui.js";
 import { tabs, empty, statusLabel, statusIcon } from "./common.js";
@@ -71,8 +71,10 @@ function seasonTab() {
     ${["xm", "hw", "au", "sp", "df", "ind"].map(sn => { const off = musicOff(sn), cus = musicCustom(sn);
       return `<div class="musg"><h3>${SEASON_IC[sn]} ${esc(t("ss." + sn))}</h3>
       ${(PIECES[sn] || []).map(p => `<label class="chk"><input type="checkbox" data-muspiece="${sn}:${p.id}"${off.includes(p.id) ? "" : " checked"}> ${esc(p.name)} <span class="hint">· ${esc(t("ss.builtin"))}</span></label>`).join("")}
-      ${cus.map((x, i) => `<div class="musc"><span>🎧 ${esc(x.name || "♪")}</span><audio controls preload="none" src="${esc(x.url)}"></audio><button type="button" class="ghost sm danger" data-musdel="${sn}:${i}" aria-label="${esc(t("delete"))}">✕</button></div>`).join("")}
-      <form class="row" data-musadd="${sn}"><input name="name" maxlength="60" placeholder="${esc(t("ss.trackName"))}"><input name="url" type="url" required maxlength="500" placeholder="https://…/track.mp3"><button class="sm">+ ${esc(t("ss.addTrack"))}</button></form></div>`; }).join("")}
+      ${cus.map((x, i) => `<div class="musc"><span>${/^ud:/.test(x.url || "") ? "💾" : "🎧"} ${esc(x.name || "♪")}</span>${/^ud:/.test(x.url || "") ? `<button type="button" class="ghost sm ud-play" data-udplay="${esc(x.url)}">▶ ${esc(t("mu.listen"))}</button>` : `<audio controls preload="none" src="${esc(x.url)}"></audio>`}<button type="button" class="ghost sm danger" data-musdel="${sn}:${i}" aria-label="${esc(t("delete"))}">✕</button></div>`).join("")}
+      <form class="row" data-musadd="${sn}"><input name="name" maxlength="60" placeholder="${esc(t("ss.trackName"))}"><input name="url" type="url" maxlength="500" placeholder="https://…/track.mp3"><button class="sm">+ ${esc(t("ss.addTrack"))}</button>
+        <label class="ghost sm filebtn btn">📁 ${esc(t("mu.file"))}<input type="file" accept="audio/*,.mp3,.ogg,.m4a" data-musfile="${sn}"></label></form></div>`; }).join("")}
+    <p class="hint">💾 ${esc(t("mu.hint"))}</p>
     <p class="hint">${esc(t("ss.musHint"))}</p></section>`;
 }
 
@@ -174,7 +176,34 @@ export function mount(root, parts) {
   const rn = root.querySelector("[data-rain]"); if (rn) rn.onclick = () => rainStart(60000);
   const ma = root.querySelector("[data-musauto]"); if (ma) ma.onchange = () => saveMusic(m => { m.auto = ma.checked; });
   root.querySelectorAll("[data-muspiece]").forEach(c => c.onchange = () => { const [sn, id] = c.dataset.muspiece.split(":"); saveMusic(m => { m.off = m.off || {}; const L = new Set(m.off[sn] || []); c.checked ? L.delete(id) : L.add(id); m.off[sn] = [...L]; }); });
-  root.querySelectorAll("[data-musdel]").forEach(b => b.onclick = () => { const [sn, i] = b.dataset.musdel.split(":"); saveMusic(m => { (m.custom = m.custom || {})[sn] = (m.custom[sn] || []).filter((_, k) => k !== +i); }); });
+  root.querySelectorAll("[data-musdel]").forEach(b => b.onclick = async () => {
+    const [sn, i] = b.dataset.musdel.split(":"), x = musicCustom(sn)[+i];
+    if (!x || !(await confirmBox(t("mu.delQ", { x: x.name || "♪" }), t("delete")))) return;
+    const ok = await saveMusic(m => { (m.custom = m.custom || {})[sn] = (m.custom[sn] || []).filter((_, k) => k !== +i); });
+    // файл, завантажений на сайт, прибираємо з бази разом зі шматочками
+    if (ok && /^ud:/.test(x.url || "")) { const id = x.url.slice(3); try { const ps = await B.list(`ud_music/${id}/parts`); await B.batch([...ps.map(p => ({ op: "del", c: `ud_music/${id}/parts`, id: p.id })), { op: "del", c: "ud_music", id }]); } catch (_) {} }
+  });
+  root.querySelectorAll("[data-udplay]").forEach(b => b.onclick = async () => {
+    b.disabled = true; b.textContent = "⏳";
+    try { const u = await trackUrl(b.dataset.udplay); const a = document.createElement("audio"); a.controls = true; a.src = u; b.replaceWith(a); a.play().catch(() => {}); }
+    catch (_) { b.disabled = false; b.textContent = "⚠️"; toast(t("mu.loadErr"), "err"); }
+  });
+  // завантаження власного аудіофайлу: base64 шматочками по ~900 КБ у ud_music/<id>/parts/<n>
+  root.querySelectorAll("[data-musfile]").forEach(inp => inp.onchange = async () => {
+    const f = inp.files && inp.files[0], sn = inp.dataset.musfile, form = inp.closest("form"); inp.value = "";
+    if (!f) return;
+    if (f.size > 8 * 1024 * 1024) return toast(t("mu.tooBig", { n: (f.size / 1048576).toFixed(1) }), "err");
+    if (!/^audio\//.test(f.type) && !/\.(mp3|ogg|m4a|wav)$/i.test(f.name)) return toast(t("mu.notAudio"), "err");
+    const name = (form.name.value.trim() || f.name.replace(/\.[^.]+$/, "")).slice(0, 60);
+    const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = rej; r.readAsDataURL(f); });
+    const CH = 900000, n = Math.ceil(b64.length / CH), id = B.newId("ud_music"), m = me();
+    const ok = await run(async () => {
+      await B.set("ud_music", id, { name, season: sn, type: f.type || "audio/mpeg", size: f.size, parts: n, by: m ? m.id : "", at: B.now() });
+      for (let k = 0; k < n; k++) { toast(t("mu.uploading", { k: k + 1, n }), "ok"); await B.set(`ud_music/${id}/parts`, String(k), { d: b64.slice(k * CH, (k + 1) * CH) }); }
+      await saveMusic(m2 => { (m2.custom = m2.custom || {})[sn] = [...(m2.custom[sn] || []), { name, url: "ud:" + id }]; }, t("ss.trackAdded"));
+    }, t("ss.trackAdded"));
+    if (ok) { log("site", "🎵 " + name); form.name.value = ""; if (document.activeElement) document.activeElement.blur(); rerender(true); }
+  });
   root.querySelectorAll("[data-musadd]").forEach(f => f.onsubmit = e => { e.preventDefault(); const sn = f.dataset.musadd, url = f.url.value.trim(); if (!/^https:\/\//.test(url)) return toast(t("ss.badUrl"), "err");
     saveMusic(m => { (m.custom = m.custom || {})[sn] = [...(m.custom[sn] || []), { name: f.name.value.trim().slice(0, 60) || "♪", url: url.slice(0, 500) }]; }, t("ss.trackAdded")); });
   const bn = root.querySelector("[data-botname]");

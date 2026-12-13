@@ -2,7 +2,7 @@
 // Налаштування — в ud_config/site: season ("auto" | au | hw | xm | sp | df | ind | "off") і music.
 //   🍂 осінь 1.09–30.11 (інколи на 2–3 хв дощ) · 🛡 День захисників 1.10 · 🎃 Хелловін 25.10–1.11
 //   🎄 зимові свята з 6:00 5.12 до 10.01 · 🌸 весна березень–травень · 🇺🇦 День Незалежності 24.08
-import { S } from "./store.js";
+import { S, B } from "./store.js";
 import { t } from "./i18n.js";
 
 export const SEASONS = ["au", "hw", "xm", "sp", "df", "ind"];
@@ -154,7 +154,22 @@ export const musicOff = sn => ((mcfg().off || {})[sn]) || [];
 export const musicCustom = sn => ((mcfg().custom || {})[sn]) || [];
 export function playlist(sn) {
   return [...(PIECES[sn] || []).filter(p => !musicOff(sn).includes(p.id)).map(p => ({ ...p, type: "synth" })),
-    ...musicCustom(sn).filter(x => x && /^https:\/\//.test(x.url || "")).map(x => ({ type: "file", name: x.name || "♪", url: x.url }))];
+    ...musicCustom(sn).filter(x => x && /^(https:\/\/|ud:)/.test(x.url || "")).map(x => ({ type: "file", name: x.name || "♪", url: x.url }))];
+}
+// трек, завантажений на сайт: лежить у базі шматочками (ud_music/<id>/parts), збираємо в Blob один раз
+const BLOBS = new Map();
+export async function trackUrl(url) {
+  if (!/^ud:/.test(url)) return url;
+  const id = url.slice(3);
+  if (!BLOBS.has(id)) BLOBS.set(id, (async () => {
+    const meta = await B.get("ud_music", id);
+    const parts = (await B.list(`ud_music/${id}/parts`)).sort((a, b) => +a.id - +b.id);
+    if (!meta || !parts.length) throw new Error("track missing");
+    const bin = atob(parts.map(x => x.d).join("")), arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return URL.createObjectURL(new Blob([arr], { type: meta.type || "audio/mpeg" }));
+  })().catch(e => { BLOBS.delete(id); throw e; }));
+  return BLOBS.get(id);
 }
 const pref = () => { try { const v = localStorage.getItem("ud2-music"); return v === "1" ? true : v === "0" ? false : null; } catch (_) { return null; } };
 const setPref = v => { try { localStorage.setItem("ud2-music", v ? "1" : "0"); } catch (_) {} };
@@ -166,7 +181,12 @@ function next() {
   if (!MU.on) return; const L = playlist(MU.sn); if (!L.length) return stop();
   const p = L[MU.idx % L.length]; MU.idx++; clearTimeout(MU.timer);
   if (MU.audio) { try { MU.audio.pause(); } catch (_) {} MU.audio = null; }
-  if (p.type === "file") { const a = new Audio(p.url); a.volume = .6; MU.audio = a; a.onended = () => next(); a.onerror = () => { MU.timer = setTimeout(next, 500); }; a.play().catch(() => { MU.timer = setTimeout(next, 500); }); }
+  if (p.type === "file") {
+    trackUrl(p.url).then(u => {
+      if (!MU.on) return;
+      const a = new Audio(u); a.volume = .6; MU.audio = a; a.onended = () => next(); a.onerror = () => { MU.timer = setTimeout(next, 500); }; a.play().catch(() => { MU.timer = setTimeout(next, 500); });
+    }).catch(() => { MU.timer = setTimeout(next, 500); });
+  }
   else { const d = p.play(MU.ctx.currentTime + .1); MU.timer = setTimeout(next, (d + 2.5) * 1000); }
   btn();
 }

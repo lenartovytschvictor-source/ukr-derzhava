@@ -667,3 +667,9 @@ label.chk { display: flex; align-items: center; gap: 8px; flex-direction: row; }
 .happs { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
 .hend { margin-top: 10px; }
 .hvac details.inl { display: inline; } .hvac details.inl summary { display: inline; cursor: pointer; color: var(--blue, #1f5fbf); font-weight: 700; }
+.treaty.cancelled summary .ttl { text-decoration: line-through; text-decoration-color: rgba(198,40,40,.7); color: var(--muted); }
+.cancelbox { margin: 8px 0; padding: 10px 12px; border-left: 4px solid #c62828; background: color-mix(in srgb, #c62828 7%, var(--surface)); border-radius: 8px; }
+.cancelbox p { margin: 4px 0 0; }
+.musc .ud-play { white-space: nowrap; }
+.filebtn { position: relative; cursor: pointer; display: inline-flex; align-items: center; }
+.filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }

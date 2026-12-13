@@ -38,7 +38,10 @@ function events(y, m) {
   // події
   for (const l of S.laws) add(dayIso(l.date), { cls: "past", ic: l.kind === "decree" ? "🪶" : "📜", tx: `${t(l.kind === "decree" ? "lw.no.decree" : "lw.no.law", { n: l.no || "?" })} «${l.title}»`, href: "#/zakon/zakony/" + l.id });
   for (const n of S.news) add(inM(n.at), { cls: "past", ic: "📰", tx: n.title, href: "#/novyny/" + n.id });
-  for (const x of S.treaties) add(dayIso(x.signed), { cls: "past", ic: "🤝", tx: x.title, href: "#/derzhava/dyplomatiya" });
+  for (const x of S.treaties) {
+    add(dayIso(x.signed), { cls: "past", ic: "🤝", tx: x.title, href: "#/derzhava/dyplomatiya" });
+    if (x.cancel && x.cancel.date) add(dayIso(x.cancel.date), { cls: "past", ic: "⛔", tx: `${t("dp.ct." + x.cancel.type)}: ${x.title}`, sub: x.cancel.reason || "", href: "#/derzhava/dyplomatiya" });
+  }
   for (const x of S.chdocs) add(inM(x.at), { cls: "past", ic: x.kind === "msg" ? "✉️" : "⛪", tx: x.title, href: "#/narod/tserkva/" + (x.kind === "msg" ? "poslannya" : "postanovy") });
   Object.values(ev).forEach(list => list.forEach(e => { if (e.t && e.cls === "dl") e.sub = [e.sub, t("cal.at", { x: time(e.t) })].filter(Boolean).join(" · "); }));
   return ev;
