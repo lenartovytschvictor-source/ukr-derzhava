@@ -105,37 +105,47 @@ function hemicycle(zem, sot) {
   const rk = landRank(), byLand = (a, b) => rk(a.land) - rk(b.land) || (a.order ?? 0) - (b.order ?? 0);
   zem = zem.slice().sort(byLand); sot = sot.slice().sort(byLand);
   const zRows = zem.length <= 14 ? 1 : zem.length <= 32 ? 2 : 3;
-  const sRows = !sot.length ? 0 : sot.length <= 12 ? 1 : sot.length <= 24 ? 2 : sot.length <= 60 ? 3 : sot.length <= 110 ? 4 : 5;
-  // радіус внутрішнього кола — щоб герби земель були помітними (≈44 одиниці на місце)
-  const R0 = Math.max(110, zem.length * 44 / (Math.PI * zRows)), zR1 = zRows === 1 ? R0 : R0 + 40 * (zRows - 1), sR0 = zR1 + 48, sR1 = sR0 + 26 * Math.max(0, sRows - 1);
+  const sRows = !sot.length ? 0 : sot.length <= 16 ? 1 : sot.length <= 36 ? 2 : sot.length <= 70 ? 3 : sot.length <= 120 ? 4 : 5;
+  // радіус внутрішнього кола — щоб герби земель були помітними (≈46 одиниць на місце)
+  const R0 = Math.max(115, zem.length * 46 / (Math.PI * zRows)), zR1 = zRows === 1 ? R0 : R0 + 42 * (zRows - 1);
+  const sR0 = zR1 + 56, sR1 = sR0 + 30 * Math.max(0, sRows - 1);
   const RM = sRows ? sR1 : zR1;
   const zp = arc(zem.length, R0, zR1, zRows), sp = sRows ? arc(sot.length, sR0, sR1, sRows) : [];
-  const zr = Math.min(20, Math.min(...zp.map(p => p.step)) * 0.44, zRows > 1 ? 17 : 20);
-  const sr = sp.length ? Math.max(3.2, Math.min(10, Math.min(...sp.map(p => p.step)) * 0.4, 12)) : 0;
+  const zr = Math.min(21, Math.min(...zp.map(p => p.step)) * 0.44, zRows > 1 ? 18 : 21);
+  // однаковий розмір усіх місць Сотенної лави; не дрібніше за 7, щоб на телефоні влучати пальцем
+  const sr = sp.length ? Math.max(7, Math.min(13, Math.min(...sp.map(p => p.step)) * 0.42)) : 0;
   const m = me(), uid = "hc";
   const dot = (p, q, r, big) => {
     const L = land(p.land), col = (L && L.color) || "#9aa", pl = player(p.holder), vac = !pl;
-    const own = p.place ? sym("place_" + p.place) : sym("land_" + p.land), coat = big && own && own.coat;
+    const own = p.place ? sym("place_" + p.place) : sym("land_" + p.land), ls = sym("land_" + p.land);
+    const flag = (own && own.flag) || (ls && ls.flag) || "", coat = big && ((own && own.coat) || "");
     const occ = L && landOccupied(L), mine = m && p.holder === m.id;
+    const x = q.x.toFixed(1), y = q.y.toFixed(1), box = (k) => `x="${(q.x - r * k).toFixed(1)}" y="${(q.y - r * k).toFixed(1)}" width="${(r * 2 * k).toFixed(1)}" height="${(r * 2 * k).toFixed(1)}"`;
     return `<g class="hs${vac ? " vac" : ""}${mine ? " me" : ""}" data-hseat="${esc(p.id)}" tabindex="0" role="button" aria-label="${esc(p.title)}: ${esc(pl ? pl.name : t("vacant"))}">
-      <circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${r.toFixed(1)}" style="fill:${esc(col)}" class="hd"/>
-      ${coat ? `<image href="${esc(coat)}" x="${(q.x - r * 0.78).toFixed(1)}" y="${(q.y - r * 0.78).toFixed(1)}" width="${(r * 1.56).toFixed(1)}" height="${(r * 1.56).toFixed(1)}" preserveAspectRatio="xMidYMid meet" clip-path="url(#${uid}c)"/>` : ""}
-      ${occ ? `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${r.toFixed(1)}" fill="url(#${uid}h)" class="ho"/>` : ""}
+      <circle cx="${x}" cy="${y}" r="${r.toFixed(1)}" style="fill:${esc(col)}" class="hd"/>
+      ${flag ? `<image href="${esc(flag)}" ${box(1)} preserveAspectRatio="xMidYMid slice" clip-path="url(#${uid}c)"/>` : ""}
+      ${coat ? `<image href="${esc(coat)}" ${box(flag ? 0.66 : 0.78)} preserveAspectRatio="xMidYMid meet" class="hcoat"/>` : ""}
+      ${occ ? `<circle cx="${x}" cy="${y}" r="${r.toFixed(1)}" fill="url(#${uid}h)" class="ho"/>` : ""}
+      <circle cx="${x}" cy="${y}" r="${r.toFixed(1)}" class="hr"/>
       <title>${esc(p.title)} — ${esc(pl ? pl.name : t("vacant"))}</title></g>`;
   };
   const chair = pos("chair"), cp = chair && player(chair.holder);
-  const W = RM + 24, H = RM + 58;
-  return `<svg class="hemi" viewBox="${-W} ${-RM - 22} ${2 * W} ${H}" role="group" aria-label="${esc(t("hc.title"))}">
+  const W = RM + 26, mid = (zR1 + sR0) / 2;
+  return `<svg class="hemi" viewBox="${-W} ${-RM - 24} ${2 * W} ${RM + 62}" role="group" aria-label="${esc(t("hc.title"))}">
     <defs><pattern id="${uid}h" patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="rgba(0,0,0,.6)" stroke-width="1.6"/></pattern>
-      <clipPath id="${uid}c" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>
-      <clipPath id="${uid}a" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath></defs>
-    <path class="hfloor" d="M ${-RM - 14} 0 A ${RM + 14} ${RM + 14} 0 0 1 ${RM + 14} 0 Z"/>
+      <clipPath id="${uid}c" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath></defs>
+    <path class="hfloor" d="M ${-RM - 16} 0 A ${RM + 16} ${RM + 16} 0 0 1 ${RM + 16} 0 Z"/>
+    ${sRows ? `<path class="hsep" d="M ${-mid} 0 A ${mid} ${mid} 0 0 1 ${mid} 0"/>` : ""}
+    <text class="hlab" x="${-(R0 + zR1) / 2}" y="16" text-anchor="middle">${esc(t("hc.zem"))}</text><text class="hlab" x="${(R0 + zR1) / 2}" y="16" text-anchor="middle">${esc(t("hc.zem"))}</text>
+    ${sRows ? `<text class="hlab" x="${-(sR0 + sR1) / 2}" y="16" text-anchor="middle">${esc(t("hc.sot"))}</text><text class="hlab" x="${(sR0 + sR1) / 2}" y="16" text-anchor="middle">${esc(t("hc.sot"))}</text>` : ""}
     ${sot.map((p, i) => dot(p, sp[i], sr, false)).join("")}
     ${zem.map((p, i) => dot(p, zp[i], zr, true)).join("")}
     ${chair ? `<g class="hs chair${cp ? "" : " vac"}" data-hseat="chair" tabindex="0" role="button" aria-label="${esc(chair.title)}">
-      <circle cx="0" cy="-30" r="27" class="hd"/>${cp && cp.img ? `<image href="${esc(cp.img)}" x="-24" y="-54" width="48" height="48" preserveAspectRatio="xMidYMid slice" clip-path="url(#${uid}a)"/>` : `<text x="0" y="-23" text-anchor="middle" font-size="20">⚖️</text>`}
+      <circle cx="0" cy="-34" r="31" class="hd"/>
+      ${cp ? `<foreignObject x="-27" y="-61" width="54" height="54"><div xmlns="http://www.w3.org/1999/xhtml" class="hcav">${avatar(cp, "av")}</div></foreignObject>` : `<text x="0" y="-26" text-anchor="middle" font-size="22">⚖️</text>`}
+      <circle cx="0" cy="-34" r="31" class="hr"/>
       <title>${esc(chair.title)} — ${esc(cp ? cp.name : t("vacant"))}</title></g>
-      <text class="hcap" x="0" y="14" text-anchor="middle">${esc(cp ? cp.name : t("vacant"))}</text>` : ""}
+      <text class="hcap" x="0" y="20" text-anchor="middle">${esc(cp ? cp.name : t("vacant"))}</text>` : ""}
   </svg>`;
 }
 function overview() {

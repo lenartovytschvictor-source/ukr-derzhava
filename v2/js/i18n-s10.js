@@ -22,7 +22,7 @@ uk: {
   "hc.appsWaiting": "Заявки на місця чекають вашого рішення: {n}", "hc.vacant": "Вакантні місця ({n})", "hc.list": "Усі місця списком",
   "hc.occHint": "Земля в окупації. За законом посадовці від неї зберігають повноваження до звільнення.", "hc.byElection": "Це місце заповнюється виборами.", "hc.toElections": "До виборів",
   "hc.applied": "Заявку подано", "hc.cancelApp": "Відкликати заявку", "hc.apply": "Подати кандидатуру", "hc.applyHint": "Крайовий Осавул отримає заявку й вирішить, кого призначити.",
-  "hc.apps": "Заявки на це місце", "hc.appoint": "Призначити", "hc.reject": "Відхилити", "hc.toLand": "Сторінка землі «{x}»", "hc.notFound": "Нікого не знайдено",
+  "hc.apps": "Заявки на це місце", "hc.appoint": "Призначити", "hc.reject": "Відхилити", "hc.toLand": "Сторінка землі «{x}»", "hc.zem": "Земська", "hc.sot": "Сотенна", "hc.notFound": "Нікого не знайдено",
 },
 en: {
   "map.intro": "The lands of the Ukrainian State on the DragPolit world map. Tap a land to see its Osavul, districts, towns and residents. You can drag and zoom the map.",
@@ -46,7 +46,7 @@ en: {
   "hc.appsWaiting": "Seat applications waiting for your decision: {n}", "hc.vacant": "Vacant seats ({n})", "hc.list": "All seats as a list",
   "hc.occHint": "The land is occupied. By law its officials keep their powers until liberation.", "hc.byElection": "This seat is filled by election.", "hc.toElections": "To elections",
   "hc.applied": "Application sent", "hc.cancelApp": "Withdraw application", "hc.apply": "Apply for this seat", "hc.applyHint": "The Regional Osavul gets the application and decides whom to appoint.",
-  "hc.apps": "Applications for this seat", "hc.appoint": "Appoint", "hc.reject": "Reject", "hc.toLand": "Page of “{x}”", "hc.notFound": "Nobody found",
+  "hc.apps": "Applications for this seat", "hc.appoint": "Appoint", "hc.reject": "Reject", "hc.toLand": "Page of “{x}”", "hc.zem": "Zemska", "hc.sot": "Sotenna", "hc.notFound": "Nobody found",
 },
 ru: {
   "map.intro": "Земли Украинской Державы на карте мира DragPolit. Нажмите на землю, чтобы увидеть её Осавула, уделы, города и жителей. Карту можно двигать и приближать.",
@@ -70,7 +70,7 @@ ru: {
   "hc.appsWaiting": "Заявки на места ждут вашего решения: {n}", "hc.vacant": "Вакантные места ({n})", "hc.list": "Все места списком",
   "hc.occHint": "Земля в оккупации. По закону должностные лица от неё сохраняют полномочия до освобождения.", "hc.byElection": "Это место заполняется выборами.", "hc.toElections": "К выборам",
   "hc.applied": "Заявка подана", "hc.cancelApp": "Отозвать заявку", "hc.apply": "Подать кандидатуру", "hc.applyHint": "Краевой Осавул получит заявку и решит, кого назначить.",
-  "hc.apps": "Заявки на это место", "hc.appoint": "Назначить", "hc.reject": "Отклонить", "hc.toLand": "Страница земли «{x}»", "hc.notFound": "Никого не найдено",
+  "hc.apps": "Заявки на это место", "hc.appoint": "Назначить", "hc.reject": "Отклонить", "hc.toLand": "Страница земли «{x}»", "hc.zem": "Земская", "hc.sot": "Сотенная", "hc.notFound": "Никого не найдено",
 },
 es: {
   "map.intro": "Las tierras del Estado Ucraniano en el mapa mundial de DragPolit. Toca una tierra para ver su Osavul, distritos, ciudades y residentes. Puedes mover y ampliar el mapa.",
@@ -94,7 +94,7 @@ es: {
   "hc.appsWaiting": "Solicitudes de escaño esperan tu decisión: {n}", "hc.vacant": "Escaños vacantes ({n})", "hc.list": "Todos los escaños en lista",
   "hc.occHint": "La tierra está ocupada. Por ley sus cargos conservan sus poderes hasta la liberación.", "hc.byElection": "Este escaño se cubre por elecciones.", "hc.toElections": "A las elecciones",
   "hc.applied": "Solicitud enviada", "hc.cancelApp": "Retirar solicitud", "hc.apply": "Presentar candidatura", "hc.applyHint": "El Osavul regional recibe la solicitud y decide a quién nombrar.",
-  "hc.apps": "Solicitudes para este escaño", "hc.appoint": "Nombrar", "hc.reject": "Rechazar", "hc.toLand": "Página de «{x}»", "hc.notFound": "No se encontró a nadie",
+  "hc.apps": "Solicitudes para este escaño", "hc.appoint": "Nombrar", "hc.reject": "Rechazar", "hc.toLand": "Página de «{x}»", "hc.zem": "Zemska", "hc.sot": "Sótenna", "hc.notFound": "No se encontró a nadie",
 },
 pl: {
   "map.intro": "Ziemie Państwa Ukraińskiego na mapie świata DragPolit. Kliknij ziemię, by zobaczyć jej Osawuła, dzielnice, miasta i mieszkańców. Mapę można przesuwać i przybliżać.",
@@ -118,6 +118,6 @@ pl: {
   "hc.appsWaiting": "Zgłoszenia na miejsca czekają na decyzję: {n}", "hc.vacant": "Wolne miejsca ({n})", "hc.list": "Wszystkie miejsca listą",
   "hc.occHint": "Ziemia jest okupowana. Zgodnie z prawem jej urzędnicy zachowują uprawnienia do wyzwolenia.", "hc.byElection": "To miejsce obsadzają wybory.", "hc.toElections": "Do wyborów",
   "hc.applied": "Zgłoszenie wysłane", "hc.cancelApp": "Wycofaj zgłoszenie", "hc.apply": "Zgłoś kandydaturę", "hc.applyHint": "Krajowy Osawuł otrzyma zgłoszenie i zdecyduje, kogo mianować.",
-  "hc.apps": "Zgłoszenia na to miejsce", "hc.appoint": "Mianuj", "hc.reject": "Odrzuć", "hc.toLand": "Strona ziemi „{x}”", "hc.notFound": "Nikogo nie znaleziono",
+  "hc.apps": "Zgłoszenia na to miejsce", "hc.appoint": "Mianuj", "hc.reject": "Odrzuć", "hc.toLand": "Strona ziemi „{x}”", "hc.zem": "Ziemska", "hc.sot": "Sotenna", "hc.notFound": "Nikogo nie znaleziono",
 },
 };

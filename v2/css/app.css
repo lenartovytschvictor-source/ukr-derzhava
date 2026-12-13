@@ -639,14 +639,21 @@ label.chk { display: flex; align-items: center; gap: 8px; flex-direction: row; }
 .hemi { width: 100%; max-width: 760px; height: auto; display: block; margin: 4px auto 0; overflow: visible; }
 .hemi .hfloor { fill: var(--surface2); stroke: var(--line); }
 .hemi .hs { cursor: pointer; outline: none; }
-.hemi .hs .hd { stroke: #fff; stroke-width: 1.6; transition: transform .12s; }
-.hemi .hs.vac .hd { fill: #d9d4c8 !important; stroke: #bdb6a6; stroke-dasharray: 3 2; }
-.hemi .hs.vac image { opacity: .35; filter: grayscale(1); }
-.hemi .hs:hover .hd, .hemi .hs:focus-visible .hd { stroke: var(--ink); stroke-width: 2.4; }
-.hemi .hs.me .hd { stroke: #d4a017; stroke-width: 3; }
-.hemi .hs.hit .hd { stroke: #e11d48; stroke-width: 3.4; }
-.hemi .hs .ho { pointer-events: none; }
-.hemi .hs.chair .hd { fill: #f3d36b; stroke: #b98d12; stroke-width: 2; }
+.hemi .hs .hd { stroke: none; }
+.hemi .hs .hr { fill: none; stroke: #fff; stroke-width: 1.8; transition: stroke .12s; }
+.hemi .hs.vac .hr { stroke: #6b6457; stroke-width: 1.6; stroke-dasharray: 3.5 2.5; }
+.hemi .hs .hcoat { filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.35)); }
+.hemi .hs:hover .hr, .hemi .hs:focus-visible .hr { stroke: var(--ink); stroke-width: 2.6; stroke-dasharray: none; }
+.hemi .hs.me .hr { stroke: #d4a017; stroke-width: 3.2; stroke-dasharray: none; }
+.hemi .hs.hit .hr { stroke: #e11d48; stroke-width: 3.6; stroke-dasharray: none; }
+.hemi .hs .ho, .hemi .hs .hr { pointer-events: none; }
+.hemi .hs.chair .hd { fill: #f3d36b; }
+.hemi .hs.chair .hr { stroke: #c9a227; stroke-width: 3.5; stroke-dasharray: none; }
+.hemi .hcav { width: 54px; height: 54px; border-radius: 50%; overflow: hidden; }
+.hemi .hcav .av { width: 54px; height: 54px; border: 0; box-shadow: none; display: grid; place-items: center; }
+.hemi .hcav .av { font-size: 20px; } .hemi .hcav img { width: 100%; height: 100%; object-fit: cover; }
+.hemi .hsep { fill: none; stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 6 5; }
+.hemi .hlab { font-size: 10px; fill: var(--muted); font-weight: 600; letter-spacing: .02em; }
 .hemi .hcap { font-size: 13px; font-weight: 700; fill: var(--ink); }
 .hstat { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; font-size: .9rem; margin: 2px 0 8px; }
 .hvac { font-size: .88rem; color: var(--muted); margin: 6px 0; line-height: 1.7; }
