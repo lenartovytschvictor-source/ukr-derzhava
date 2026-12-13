@@ -1,70 +1,64 @@
 // 🗺 Карта: 9 земель і Київ, сторінка землі з Осавулом, представником у Палаті, уділами (джури) і містами (війти).
 // Уділ або місто = документ ud_places + посада pl_<id> у Сотенній лаві Палати, яку призначає Крайовий Осавул.
 import { asset } from "../ui.js";
-import { meetsRank, S, B, me, pos, player, lands, land, landsFromPlan, canLands, canAppoint, canPlaces, isAdmin, isCitizen, log, changed } from "../store.js";
+import { meetsRank, S, B, me, pos, player, lands, land, landsFromPlan, landGroups, landGroup, occRegions, landOccupied, canLands, canAppoint, canPlaces, isAdmin, isCitizen, log, changed } from "../store.js";
+import { worldMapBlock, mountWorldMap, saveLands, mapWork } from "./worldmap.js";
 import { EDIT } from "../app.js";
 import { t } from "../i18n.js";
 import { esc, avatar, run, confirmBox, toast } from "../ui.js";
 import { txt, empty, holderSel, symHtml, symEditor, bindSym } from "./common.js";
 import { modal } from "../ui.js";
 
-let GEO = null, geoLoading = false;
-function geo() {
-  if (!GEO && !geoLoading) {
-    geoLoading = true;
-    fetch(asset("data/map-lands.json")).then(r => r.json()).then(d => { GEO = d; changed(); }).catch(() => { geoLoading = false; });
-  }
-  return GEO;
-}
 const residents = id => S.players.filter(p => p.land === id && p.status === "cit").sort((a, b) => a.name.localeCompare(b.name, "uk"));
 const placesOf = (id, kind) => S.places.filter(p => p.land === id && p.kind === kind);
 // назви посад зберігаються українською — це дані держави, а не підписи інтерфейсу
 const placeTitle = (kind, name) => (kind === "city" ? "Війт міста " : "Джура уділу ") + name;
-const vb = () => (GEO.viewBox || "0 0 1000 700").split(" ").map(Number);
-
 export function render(parts) {
   return parts[1] ? landPage(parts[1]) : overview();
 }
 
-// ---------- огляд: карта + картки земель ----------
-function svgMap(sel) {
-  const g = geo();
-  if (!g) return `<div class="mapbox loading">${esc(t("loading"))}</div>`;
-  const [, , W] = vb();
-  let s = `<svg class="umap" viewBox="${esc(g.viewBox)}" role="img" aria-label="${esc(t("map.title"))}">`;
-  for (const l of lands()) {
-    const shp = g.lands[l.id]; if (!shp) continue;
-    s += `<a href="#/derzhava/karta/${esc(l.id)}" aria-label="${esc(l.name)}"><path class="ld${sel === l.id ? " sel" : ""}" d="${shp.d}" style="--lc:${esc(l.color || "#ccc")}"/></a>`;
-  }
-  for (const l of lands()) {
-    const shp = g.lands[l.id]; if (!shp) continue;
-    const name = l.short || l.name, n = residents(l.id).length;
-    const fs = Math.max(14, Math.min(19, shp.r / 3.4));
-    const lines = name.includes("-") ? name.replace("-", "-\n").split("\n") : [name];
-    const w = Math.max(...lines.map(x => x.length)) * Math.max(fs, 19) * 0.56;   // 19 — розмір підпису на телефоні
-    const x = Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, shp.lx));
-    const y0 = shp.ly - (lines.length - 1) * fs * 0.55;
-    s += `<text class="lbl" x="${x}" y="${y0}" font-size="${fs}">${lines.map((ln, i) => `<tspan x="${x}" dy="${i ? fs * 1.1 : 0}">${esc(ln)}</tspan>`).join("")}<tspan class="cnt" x="${x}" dy="${fs * 1.15}" font-size="${fs * 0.78}">👥 ${n}</tspan></text>`;
-  }
-  const k = land("kyiv");
-  if (k && g.kyiv) s += `<a href="#/derzhava/karta/kyiv" aria-label="${esc(k.name)}"><circle class="kyiv${sel === "kyiv" ? " sel" : ""}" cx="${g.kyiv.x}" cy="${g.kyiv.y}" r="9"/><text class="lbl cap" x="${g.kyiv.x}" y="${g.kyiv.y - 15}" font-size="15">${esc(k.short || k.name)}</text></a>`;
-  return `<div class="mapbox">${s}</svg></div>`;
+const GTYPES = ["dominion", "autonomy", "other"];
+function landCard(l) {
+  const o = pos("osavul_" + l.id), op = o && player(o.holder), occ = occRegions(l), all = (l.regions || []).length;
+  return `<a class="lcard${l.status === "lost" || landOccupied(l) ? " dim" : ""}" href="#/derzhava/karta/${esc(l.id)}" style="--lc:${esc(l.color || "#ccc")}"><h3>${symHtml("land_" + l.id, "sm")}${esc(l.name)}</h3>${l.status && l.status !== "normal" ? `<p><span class="tag ls-${esc(l.status)}">${esc(t("ls." + l.status))}${l.statusAt ? " · " + esc(l.statusAt.split("-").reverse().join(".")) : ""}</span></p>` : ""}
+      ${occ ? `<p><span class="tag occ">🔒 ${esc(occ === all ? t("wm.occAll") : t("wm.occN", { n: occ, of: all }))}</span></p>` : ""}
+      <p class="hint">${esc(t("map.osavul"))}: ${op ? `<b>${esc(op.name)}</b>` : `<i>${esc(t("vacant"))}</i>`}</p>
+      <p class="hint">👥 ${residents(l.id).length} · ${esc(t("map.udilsN", { n: placesOf(l.id, "udil").length }))} · ${esc(t("map.citiesN", { n: placesOf(l.id, "city").length }))}</p></a>`;
 }
-
 function overview() {
   const L = lands();
   let h = txt("karta", "intro", t("map.intro"), { cls: "lead" });
   if (!S.lands && canLands()) h += `<div class="card warn small">${esc(t("map.notSaved"))} <button type="button" class="sm" data-lseed>${esc(t("map.save"))}</button></div>`;
   const noOsavul = L.filter(l => !pos("osavul_" + l.id));
   if (isAdmin() && noOsavul.length) h += `<div class="card warn small">${esc(t("map.noOsavulPos"))} <button type="button" class="sm" data-oseed>${esc(t("map.seedOsavul"))}</button></div>`;
-  h += `<section class="card mapcard">${svgMap("")}</section>`;
-  h += `<div class="lgrid">${L.map(l => {
-    const o = pos("osavul_" + l.id), op = o && player(o.holder);
-    return `<a class="lcard${l.status === "lost" || l.status === "occupied" ? " dim" : ""}" href="#/derzhava/karta/${esc(l.id)}" style="--lc:${esc(l.color || "#ccc")}"><h3>${symHtml("land_" + l.id, "sm")}${esc(l.name)}</h3>${l.status && l.status !== "normal" ? `<p><span class="tag ls-${esc(l.status)}">${esc(t("ls." + l.status))}${l.statusAt ? " · " + esc(l.statusAt.split("-").reverse().join(".")) : ""}</span></p>` : ""}
-      <p class="hint">${esc(t("map.osavul"))}: ${op ? `<b>${esc(op.name)}</b>` : `<i>${esc(t("vacant"))}</i>`}</p>
-      <p class="hint">👥 ${residents(l.id).length} · ${esc(t("map.udilsN", { n: placesOf(l.id, "udil").length }))} · ${esc(t("map.citiesN", { n: placesOf(l.id, "city").length }))}</p></a>`;
-  }).join("")}</div>`;
+  h += `<section class="card mapcard">${worldMapBlock("")}</section>`;
+  if (EDIT && canLands()) h += editorCard();
+  const core = L.filter(l => !l.group || !landGroup(l.group));
+  h += `<h2 class="lgh2">${esc(t("wm.core"))}</h2><div class="lgrid">${core.map(landCard).join("")}</div>`;
+  for (const g of landGroups()) {
+    const ls = L.filter(l => l.group === g.id); if (!ls.length) continue;
+    h += `<h2 class="lgh2 grp" style="--gc:${esc(g.color || "#c00")}">${esc(g.name)} <small class="hint">${esc(t("wm.gt." + (g.type || "other")))}</small></h2><div class="lgrid">${ls.map(landCard).join("")}</div>`;
+  }
   return h;
+}
+// редактор: нові землі й утворення (клини, автономії)
+function editorCard() {
+  const W = mapWork(), gs = W.groups || [];
+  const gsel = (cur, name = "group") => `<select name="${name}"><option value="">${esc(t("wm.core"))}</option>${gs.map(g => `<option value="${esc(g.id)}"${g.id === cur ? " selected" : ""}>${esc(g.name)}</option>`).join("")}</select>`;
+  return `<section class="card"><h2>✏️ ${esc(t("wm.edTitle"))}</h2>
+    <h3>${esc(t("wm.newLand"))}</h3>
+    <form class="setgrid" data-lnew><label>${esc(t("map.name"))}<input name="name" required maxlength="60" placeholder="${esc(t("wm.landPh"))}"></label>
+      <label>${esc(t("map.short"))}<input name="short" maxlength="30"></label><label>${esc(t("map.color"))}<input type="color" name="color" value="#${Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, "0")}"></label>
+      <label>${esc(t("wm.group"))}${gsel("")}</label><div><button class="primary sm">+ ${esc(t("wm.addLand"))}</button></div></form>
+    <p class="hint">${esc(isAdmin() ? t("wm.newLandHint") : t("wm.newLandHintNoAdmin"))}</p>
+    <h3>${esc(t("wm.groups"))}</h3>
+    ${gs.length ? gs.map(g => `<form class="setgrid grow4" data-gedit="${esc(g.id)}"><label>${esc(t("map.name"))}<input name="name" required maxlength="60" value="${esc(g.name)}"></label>
+      <label>${esc(t("wm.gtype"))}<select name="type">${GTYPES.map(x => `<option value="${x}"${(g.type || "other") === x ? " selected" : ""}>${esc(t("wm.gt." + x))}</option>`).join("")}</select></label>
+      <label>${esc(t("map.color"))}<input type="color" name="color" value="${esc(g.color || "#cc0000")}"></label>
+      <div class="row"><button class="sm">${esc(t("save"))}</button><button type="button" class="ghost sm danger" data-gdel="${esc(g.id)}" aria-label="${esc(t("delete"))}">✕</button></div></form>`).join("") : `<p class="hint">${esc(t("wm.noGroups"))}</p>`}
+    <form class="setgrid grow4" data-gnew><label>${esc(t("map.name"))}<input name="name" required maxlength="60" placeholder="${esc(t("wm.groupPh"))}"></label>
+      <label>${esc(t("wm.gtype"))}<select name="type">${GTYPES.map(x => `<option value="${x}">${esc(t("wm.gt." + x))}</option>`).join("")}</select></label>
+      <label>${esc(t("map.color"))}<input type="color" name="color" value="#cc2222"></label><div><button class="sm">+ ${esc(t("wm.addGroup"))}</button></div></form></section>`;
 }
 
 // ---------- сторінка землі ----------
@@ -105,8 +99,10 @@ function landPage(id) {
   h += `<section class="card landhead" style="--lc:${esc(l.color || "#ccc")}">
     ${edL ? `<form class="setgrid" data-ledit><label>${esc(t("map.name"))}<input name="name" required maxlength="60" value="${esc(l.name)}"></label>
       <label>${esc(t("map.short"))}<input name="short" maxlength="30" value="${esc(l.short || "")}"></label>
-      <label>${esc(t("map.color"))}<input type="color" name="color" value="${esc(l.color || "#cccccc")}"></label><button class="primary sm">${esc(t("save"))}</button></form>`
-      : `<div class="lhrow">${symHtml("land_" + id, "lg")}<h1>${esc(l.name)}</h1></div>`}${l.status && l.status !== "normal" ? `<p><span class="tag ls-${esc(l.status)}">${esc(t("ls." + l.status))}${l.statusAt ? " · " + esc(l.statusAt.split("-").reverse().join(".")) : ""}</span>${l.statusNote ? ` <span class="hint">${esc(l.statusNote)}</span>` : ""}</p>` : ""}
+      <label>${esc(t("map.color"))}<input type="color" name="color" value="${esc(l.color || "#cccccc")}"></label>
+      <label>${esc(t("wm.group"))}<select name="group"><option value="">${esc(t("wm.core"))}</option>${(mapWork().groups || []).map(g => `<option value="${esc(g.id)}"${g.id === l.group ? " selected" : ""}>${esc(g.name)}</option>`).join("")}</select></label>
+      <div class="row"><button class="primary sm">${esc(t("save"))}</button>${l.id !== "kyiv" ? `<button type="button" class="ghost sm danger" data-ldel>${esc(t("wm.delLand"))}</button>` : ""}</div></form>`
+      : `<div class="lhrow">${symHtml("land_" + id, "lg")}<h1>${esc(l.name)}</h1></div>`}${l.group && landGroup(l.group) ? `<p><span class="tag grp" style="--gc:${esc(landGroup(l.group).color || "#c00")}">${esc(landGroup(l.group).name)} · ${esc(t("wm.gt." + (landGroup(l.group).type || "other")))}</span></p>` : ""}${occRegions(l) ? `<p><span class="tag occ">🔒 ${esc(occRegions(l) === (l.regions || []).length ? t("wm.occAll") : t("wm.occN", { n: occRegions(l), of: l.regions.length }))}</span></p>` : ""}${l.status && l.status !== "normal" ? `<p><span class="tag ls-${esc(l.status)}">${esc(t("ls." + l.status))}${l.statusAt ? " · " + esc(l.statusAt.split("-").reverse().join(".")) : ""}</span>${l.statusNote ? ` <span class="hint">${esc(l.statusNote)}</span>` : ""}</p>` : ""}
     ${EDIT && canPlaces(id) ? symEditor("land_" + id, id) : ""}
     <p class="hint">👥 ${esc(t("map.residents", { n: res.length }))}</p>
     ${m && m.status === "cit" ? (m.land === id ? `<p class="tag">🏠 ${esc(t("map.youLive"))}</p>` : `<button type="button" class="sm" data-live>🏠 ${esc(t("map.liveHere"))}</button>`) : ""}</section>`;
@@ -117,15 +113,15 @@ function landPage(id) {
   // регіони гри
   const regs = l.regions || [];
   h += `<section class="card"><h2>🧭 ${esc(t("map.regions"))} <span class="badge">${regs.length}</span></h2>
-    ${regs.length ? (edL ? `<p class="hint">${esc(t("map.moveHint"))}</p><div class="regs ed">${regs.map(r => `<label class="reg"><span>${esc(r.name)}</span><select data-rmove="${esc(r.id)}">${lands().map(x => `<option value="${esc(x.id)}"${x.id === id ? " selected" : ""}>${esc(x.short || x.name)}</option>`).join("")}</select></label>`).join("")}</div>`
-      : `<p class="regs">${regs.map(r => esc(r.name)).join(" · ")}</p>`) : empty("—")}</section>`;
+    ${regs.length ? (edL ? `<p class="hint">${esc(t("map.moveHint"))}</p><div class="regs ed">${regs.map(r => `<label class="reg"><span>${r.occ ? "🔒 " : ""}${esc(r.name)}</span><select data-rmove="${esc(r.id)}">${lands().map(x => `<option value="${esc(x.id)}"${x.id === id ? " selected" : ""}>${esc(x.short || x.name)}</option>`).join("")}</select></label>`).join("")}</div>`
+      : `<p class="regs">${regs.map(r => (r.occ ? "🔒 " : "") + esc(r.name)).join(" · ")}</p>`) : empty("—")}
+    ${edL ? `<p class="hint">${esc(t("wm.regHint"))}</p>` : ""}</section>`;
   h += `<section class="card"><h2>👥 ${esc(t("map.people"))} <span class="badge">${res.length}</span></h2>
     ${res.length ? `<div class="chips">${res.map(p => `<a class="chip" href="#/narod/gravets/${esc(p.id)}">${avatar(p, "av sm")}<span>${esc(p.name)}</span></a>`).join("")}</div>` : empty(t("map.nobody"))}</section>`;
   return h;
 }
 
 // ---------- дії ----------
-const listForSave = () => (S.lands || landsFromPlan()).map(x => ({ ...x, regions: (x.regions || []).map(r => ({ ...r })) }));
 
 export function mount(root, parts) {
   const ls = root.querySelector("[data-lseed]");
@@ -140,8 +136,49 @@ export function mount(root, parts) {
     const p = pos(s.dataset.hold), pl = player(s.value);
     if (await run(() => B.update("ud_positions", p.id, { holder: s.value || "", since: B.now() }), t("saved"))) log("appoint", `${p.title}: ${pl ? pl.name : t("vacant")}`);
   });
+  mountWorldMap(root);
+  // нова земля: одразу з посадами Осавула й представника в Земській лаві (посади створює адмін)
+  const ln = root.querySelector("[data-lnew]");
+  if (ln) ln.onsubmit = async e => {
+    e.preventDefault();
+    const name = ln.name.value.trim().slice(0, 60); if (!name) return;
+    const short = ln.short.value.trim().slice(0, 30) || name.replace(/\s*земля$/i, "");
+    const nid = "l" + Date.now().toString(36);
+    const n = lands().length;
+    const ops = isAdmin() ? [
+      { op: "set", c: "ud_positions", id: "osavul_" + nid, v: { title: "Крайовий Осавул: " + short, order: 50 + n, appointBy: "election", land: nid, holder: "" } },
+      { op: "set", c: "ud_positions", id: "seat_" + nid, v: { title: t("ch.seatTitle", { x: short }), order: 101 + n, appointBy: "election", chamber: "zemska", land: nid, holder: "" } },
+    ] : [];
+    const v = { id: nid, name, short, color: ln.color.value, order: n, regions: [] };
+    if (ln.group.value) v.group = ln.group.value;
+    if (await saveLands(D => { D.list.push(v); }, {}, ops)) { log("lands", "+ " + name); toast(t("wm.landAdded"), "ok"); }
+  };
+  const gn = root.querySelector("[data-gnew]");
+  if (gn) gn.onsubmit = async e => {
+    e.preventDefault();
+    const g = { id: "g" + Date.now().toString(36), name: gn.name.value.trim().slice(0, 60), type: gn.type.value, color: gn.color.value, order: (mapWork().groups || []).length };
+    if (g.name && await saveLands(D => { (D.groups = D.groups || []).push(g); })) log("lands", "+ " + g.name);
+  };
+  root.querySelectorAll("[data-gedit]").forEach(f => f.onsubmit = async e => {
+    e.preventDefault();
+    if (await saveLands(D => { const g = (D.groups || []).find(x => x.id === f.dataset.gedit); if (g) Object.assign(g, { name: f.name.value.trim().slice(0, 60) || g.name, type: f.type.value, color: f.color.value }); })) log("lands", f.name.value);
+  });
+  root.querySelectorAll("[data-gdel]").forEach(b => b.onclick = async () => {
+    const gid = b.dataset.gdel;
+    if (mapWork().list.some(l => l.group === gid)) return toast(t("wm.groupNotEmpty"), "err");
+    if (await confirmBox(t("wm.delGroupQ"), t("delete")) && await saveLands(D => { D.groups = (D.groups || []).filter(x => x.id !== gid); })) log("lands", "− " + gid);
+  });
   const id = parts[1]; if (!id) return;
   const l = land(id); if (!l) return;
+  const ld = root.querySelector("[data-ldel]");
+  if (ld) ld.onclick = async () => {
+    if ((l.regions || []).length || S.places.some(p => p.land === id)) return toast(t("wm.landNotEmpty"), "err");
+    const busy = ["osavul_", "seat_"].map(k => pos(k + id)).filter(p => p && p.holder);
+    if (busy.length) return toast(t("wm.landBusy"), "err");
+    if (!(await confirmBox(t("wm.delLandQ", { x: l.name }), t("delete")))) return;
+    const ops = isAdmin() ? ["osavul_", "seat_"].filter(k => pos(k + id)).map(k => ({ op: "del", c: "ud_positions", id: k + id })) : [];
+    if (await saveLands(D => { D.list = D.list.filter(x => x.id !== id); }, {}, ops)) { log("lands", "− " + l.name); location.hash = "#/derzhava/karta"; }
+  };
   const lv = root.querySelector("[data-live]");
   if (lv) lv.onclick = async () => { const m = me(); if (await run(() => B.update("ud_players", m.id, { land: id }), t("saved"))) log("land", `${m.name} → ${l.name}`); };
   bindSym(root);
@@ -156,16 +193,18 @@ export function mount(root, parts) {
   const le = root.querySelector("[data-ledit]");
   if (le) le.onsubmit = async e => {
     e.preventDefault();
-    const list = listForSave(), x = list.find(y => y.id === id);
-    Object.assign(x, { name: le.name.value.trim().slice(0, 60) || x.name, short: le.short.value.trim().slice(0, 30), color: le.color.value });
-    if (await run(() => B.set("ud_config", "lands", { list }), t("saved"))) log("lands", `${x.name}`);
+    let nm = "";
+    if (await saveLands(D => { const x = D.list.find(y => y.id === id); Object.assign(x, { name: le.name.value.trim().slice(0, 60) || x.name, short: le.short.value.trim().slice(0, 30), color: le.color.value, group: le.group.value }); if (!x.group) delete x.group; nm = x.name; })) log("lands", nm);
   };
   root.querySelectorAll("[data-rmove]").forEach(s => s.onchange = async () => {
     const to = s.value; if (to === id) return;
-    const list = listForSave(), from = list.find(y => y.id === id), dest = list.find(y => y.id === to);
-    const r = from.regions.find(y => String(y.id) === s.dataset.rmove); if (!r) return;
-    from.regions = from.regions.filter(y => y !== r); dest.regions.push(r);
-    if (await run(() => B.set("ud_config", "lands", { list }), t("saved"))) log("lands", `${r.name}: ${from.short || from.name} → ${dest.short || dest.name}`);
+    let msg = "";
+    if (await saveLands(D => {
+      const from = D.list.find(y => y.id === id), dest = D.list.find(y => y.id === to);
+      const r = from.regions.find(y => String(y.id) === s.dataset.rmove); if (!r || !dest) return;
+      from.regions = from.regions.filter(y => y !== r); (dest.regions = dest.regions || []).push(r);
+      msg = `${r.name}: ${from.short || from.name} → ${dest.short || dest.name}`;
+    })) log("lands", msg);
   });
   root.querySelectorAll("[data-padd]").forEach(f => f.onsubmit = async e => {
     e.preventDefault();

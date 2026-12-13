@@ -1,6 +1,6 @@
 // Демо-режим (?demo=1): усе зберігається лише в цьому браузері, база не потрібна.
 // Потрібен, щоб подивитися сайт без входу і щоб перевіряти його під час розробки.
-const KEY = "ud2-demo-v10";
+const KEY = "ud2-demo-v11";
 const OWNER = "lenartovytsch.victor@gmail.com";
 export const isDemo = true;
 
@@ -100,6 +100,7 @@ function seed() {
       gv2: { title: "Перенести засідання уряду на суботу", text: "", by: "p6", at: T0 - 50 * H, end: T0 - 26 * H, closed: false } },
     "ud_govvotes/gv1/votes": { p2: { v: "for", at: T0 - 2 * H }, p5: { v: "against", at: T0 - H } },
     "ud_govvotes/gv2/votes": { p2: { v: "for", at: T0 - 40 * H }, p6: { v: "for", at: T0 - 40 * H }, p3: { v: "against", at: T0 - 40 * H } },
+    ud_seatapps: { pl_x2_p7: { pos: "pl_x2", pid: "p7", land: "sloboda", note: "", status: "new", at: T0 - 3 * H } },
     ud_eparchies: { e1: { name: "Київська єпархія", img: "", bishop: "p9", lands: ["kyiv", "kyivska"], order: 0 } },
     ud_chdocs: { m1: { kind: "msg", no: 0, title: "Послання до Дня Святого Миколая", text: "Дорогі браття й сестри! Вітаю вас із наближенням свята.\n\nБережіть одне одного.", by: "p9", at: T0 - 6 * H },
       d1: { kind: "dec", no: 1, title: "Про церковний календар", text: "Затвердити церковний календар на 2026–2027 роки.", by: "p9", at: T0 - 30 * H } },

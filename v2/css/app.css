@@ -594,3 +594,69 @@ a.cev:hover { text-decoration: none; background: color-mix(in srgb, var(--blue2)
 .hfrow { display: grid; grid-template-columns: 1.3fr 1.2fr 1fr 1fr 1.4fr auto auto; gap: 6px; margin: 6px 0; align-items: center; }
 .hfrow input[hidden] + input { grid-column: auto; }
 @media (max-width: 760px) { .hfrow { grid-template-columns: 1fr 1fr; } .hfrow [data-f=note] { grid-column: 1 / -1; } }
+
+/* ---------- карта світу з регіонів гри ---------- */
+.wmwrap { display: flex; flex-direction: column; gap: 8px; }
+.wbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wbar .wbrush { display: flex; align-items: center; gap: 6px; font-size: .88rem; color: var(--muted); }
+.wbar .wbrush select { max-width: 220px; }
+.wbox { position: relative; height: min(64vh, 560px); border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: #cfe0ec; }
+.wmap { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; user-select: none; }
+.wmap:active { cursor: grabbing; }
+.wmap .sea { fill: #cfe0ec; }
+.wmap .base path { fill: #ece8df; stroke: #fff; stroke-width: .35; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.wmap .base path.own { stroke: rgba(255,255,255,.85); stroke-width: .8; cursor: pointer; }
+.wmap .base path:hover { filter: brightness(1.06) saturate(1.1); }
+.wmap .halo path { fill: none; stroke-width: 3.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+.wmap .refill path { stroke: rgba(255,255,255,.85); stroke-width: .8; vector-effect: non-scaling-stroke; pointer-events: none; }
+.wmap .hatch path { fill: url(#wmHatch); pointer-events: none; }
+.wmap .selg path { fill: none; stroke: #111; stroke-width: 2.2; vector-effect: non-scaling-stroke; pointer-events: none; }
+.wmap .wl { fill: #1d2230; font-weight: 700; text-anchor: middle; dominant-baseline: middle; pointer-events: none; paint-order: stroke; stroke: rgba(255,255,255,.85); stroke-linejoin: round; font-family: inherit; }
+.wmap .cap { fill: #c62828; stroke: #fff; pointer-events: none; }
+.wtip { position: fixed; z-index: 60; pointer-events: none; background: #1d2230; color: #fff; border-radius: 8px; padding: 6px 10px; font-size: .82rem; display: flex; flex-direction: column; gap: 1px; box-shadow: 0 4px 16px rgba(0,0,0,.25); max-width: 260px; }
+.wtip span { opacity: .85; } .wtip .hint { color: #c9cfdb; }
+.wleg { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .82rem; color: var(--muted); }
+.wleg span { display: inline-flex; align-items: center; gap: 6px; }
+.wleg i { display: inline-block; width: 16px; height: 12px; border-radius: 3px; }
+.wleg .lgh { background: transparent; border: 3px solid; }
+.wleg .lgo { background: repeating-linear-gradient(45deg, #b9b2a3 0 2px, #6b6457 2px 4px); }
+.wleg .lgf { background: #ece8df; border: 1px solid #d6d0c2; }
+.lgh2 { margin: 18px 0 10px; font-size: 1.1rem; }
+.lgh2.grp { padding-left: 10px; border-left: 5px solid var(--gc); }
+.tag.occ { background: #ece7de; color: #4b4538; border-color: #cfc6b4; }
+.tag.grp { border-color: var(--gc); color: var(--ink); background: color-mix(in srgb, var(--gc) 12%, var(--surface)); }
+.setgrid.grow4 { margin-bottom: 8px; }
+label.chk { display: flex; align-items: center; gap: 8px; flex-direction: row; }
+@media (max-width: 640px) { .wbox { height: 62vh; } .wbar .wbrush select { max-width: 150px; } }
+
+/* ---------- Палата: півколо ---------- */
+.hcard { position: relative; }
+.hfind { position: relative; max-width: 360px; margin: 6px 0 4px; }
+.hfind input { width: 100%; }
+.hres { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--sh); padding: 4px; display: flex; flex-direction: column; }
+.hres button { text-align: left; background: none; border: 0; padding: 8px 10px; border-radius: 8px; color: var(--ink); cursor: pointer; font: inherit; }
+.hres button:hover, .hres button:focus { background: var(--surface2); }
+.hemi { width: 100%; max-width: 760px; height: auto; display: block; margin: 4px auto 0; overflow: visible; }
+.hemi .hfloor { fill: var(--surface2); stroke: var(--line); }
+.hemi .hs { cursor: pointer; outline: none; }
+.hemi .hs .hd { stroke: #fff; stroke-width: 1.6; transition: transform .12s; }
+.hemi .hs.vac .hd { fill: #d9d4c8 !important; stroke: #bdb6a6; stroke-dasharray: 3 2; }
+.hemi .hs.vac image { opacity: .35; filter: grayscale(1); }
+.hemi .hs:hover .hd, .hemi .hs:focus-visible .hd { stroke: var(--ink); stroke-width: 2.4; }
+.hemi .hs.me .hd { stroke: #d4a017; stroke-width: 3; }
+.hemi .hs.hit .hd { stroke: #e11d48; stroke-width: 3.4; }
+.hemi .hs .ho { pointer-events: none; }
+.hemi .hs.chair .hd { fill: #f3d36b; stroke: #b98d12; stroke-width: 2; }
+.hemi .hcap { font-size: 13px; font-weight: 700; fill: var(--ink); }
+.hstat { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; font-size: .9rem; margin: 2px 0 8px; }
+.hvac { font-size: .88rem; color: var(--muted); margin: 6px 0; line-height: 1.7; }
+.linkish { background: none; border: 0; padding: 0; color: var(--blue, #1f5fbf); cursor: pointer; font: inherit; text-decoration: underline dotted; }
+.hlist { margin-top: 8px; } .hlist > summary { cursor: pointer; padding: 6px 0; }
+.zgrp h4 { display: flex; align-items: center; gap: 8px; margin: 10px 0 6px; font-size: .92rem; padding-left: 8px; border-left: 3px solid var(--gc, var(--line)); }
+.sotgrp h4 .osv { font-weight: 500; font-size: .82rem; color: var(--muted); margin-left: auto; }
+.seats.one { grid-template-columns: 1fr; }
+.seat.big { min-height: 96px; }
+.seat.big .sbadge { width: 72px; height: 72px; } .seat.big .sbadge > img:not(.mini) { max-width: 72px; max-height: 72px; }
+.happs { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.hend { margin-top: 10px; }
+.hvac details.inl { display: inline; } .hvac details.inl summary { display: inline; cursor: pointer; color: var(--blue, #1f5fbf); font-weight: 700; }

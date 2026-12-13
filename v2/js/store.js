@@ -14,6 +14,7 @@ export const S = {
   chat: {}, chatCfg: {}, mutes: [], dms: [], reads: {},
   news: [], plan: null, botCfg: {}, tgLink: null, symbols: [], dues: [],
   eparchies: [], chdocs: [], protocols: [], lawyers: [], govvotes: [], fame: {},
+  landGroups: [], mapView: null, seatapps: [],
   myLink: null, myApp: null, err: "",
 };
 let renderCb = () => {};
@@ -31,7 +32,13 @@ export async function initStore() {
   B.watch("ud_players", r => { S.players = r; changed(); }, e => fail(e));
   B.watch("ud_positions", r => { S.positions = r.sort((a, b) => (a.order ?? 99) - (b.order ?? 99)); changed(); }, e => fail(e));
   B.watch("ud_texts", r => { S.texts = Object.fromEntries(r.map(x => [x.id, x])); changed(); }, e => fail(e));
-  B.watchDoc("ud_config", "lands", d => { S.lands = d && Array.isArray(d.list) ? d.list : null; changed(); });
+  B.watchDoc("ud_config", "lands", d => {
+    S.lands = d && Array.isArray(d.list) ? d.list : null;
+    S.landGroups = d && Array.isArray(d.groups) ? d.groups : [];
+    S.mapView = d && Array.isArray(d.view) && d.view.length === 4 ? d.view : null;
+    changed();
+  });
+  B.watch("ud_seatapps", r => { S.seatapps = r; changed(); }, () => { S.seatapps = []; });
   B.watchDoc("ud_config", "site", d => { S.site = d || {}; S.siteLoaded = true; changed(); });
   B.watchDoc("ud_history", "main", d => { S.history = d; changed(); });
   B.watch("ud_bills", r => { S.bills = r; changed(); }, e => fail(e));
@@ -237,6 +244,12 @@ export async function loadDefaults() {
 export const lands = () => S.lands || LANDS_DEFAULT;
 export const landsFromPlan = () => LANDS_DEFAULT;
 export const land = id => lands().find(l => l.id === id) || null;
+// утворення над землями: домініони («клини»), автономії тощо
+export const landGroups = () => (S.landGroups || []).slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+export const landGroup = id => (S.landGroups || []).find(g => g.id === id) || null;
+// окупація: регіон позначено окремо; земля вважається окупованою, коли окуповані всі її регіони (або статус землі)
+export const occRegions = l => (l && l.regions || []).filter(r => r.occ).length;
+export const landOccupied = l => !!l && (l.status === "occupied" || ((l.regions || []).length > 0 && occRegions(l) === l.regions.length));
 
 // час: Firestore Timestamp / Date / число / рядок → мілісекунди
 export const ms = v => !v ? 0 : v.toMillis ? v.toMillis() : v.seconds ? v.seconds * 1000 : typeof v === "number" ? v : Date.parse(v) || 0;

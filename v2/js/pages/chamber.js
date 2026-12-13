@@ -1,9 +1,9 @@
 // 🏛 Палата Земель: Голова, Земська й Сотенна лави, законопроєкти, петиції, голосування.
 import { pickCode, nextNo, lawNo } from "./law.js";
-import { S, B, me, player, pos, lands, land, sym, seats, mySeat, isAdmin, isHetman, isCitizen, isChair, canChamber, CH, ms, log, changed } from "../store.js";
+import { S, B, me, player, pos, lands, land, sym, seats, mySeat, isAdmin, isHetman, isCitizen, isChair, canChamber, canAppoint, landGroups, landGroup, landOccupied, isOsavul, CH, ms, log, changed } from "../store.js";
 import { EDIT, go } from "../app.js";
 import { t } from "../i18n.js";
-import { esc, avatar, run, confirmBox, toast, fmtDate } from "../ui.js";
+import { esc, avatar, run, confirmBox, toast, fmtDate, modal, closeModal } from "../ui.js";
 import { txt, empty, paras, holderSel, bindHolders, symHtml } from "./common.js";
 import { fxSelect, bindFx, fxRead, fxDesc, fxCard, applyFx, bindFxCard } from "./fxui.js";
 
@@ -49,8 +49,9 @@ export function render(parts) {
 
 // ---------- Палата: склад + списки ----------
 // місце в Палаті: великий герб землі / уділу / міста зліва, прапор — тлом справа, колір землі — смужкою
-function seatRow(p) {
+function seatRow(p, inModal = false) {
   const pl = player(p.holder), L = p.land ? land(p.land) : null;
+  const canH = EDIT && canAppoint(p);
   const own = p.place ? sym("place_" + p.place) : p.land ? sym("land_" + p.land) : null, ls = p.land ? sym("land_" + p.land) : null;
   const img = (own && (own.coat || own.flag)) || (p.place && ls && ls.coat) || "";
   const ini = esc(((L && (L.short || L.name)) || p.title || "?").replace(/[^\p{L}]/gu, "").slice(0, 2).toUpperCase());
@@ -60,30 +61,105 @@ function seatRow(p) {
   // коротка підпис для плитки на телефоні: назва землі / уділу / міста
   const PL = p.place && S.places.find(x => x.id === p.place);
   const short = PL ? PL.name : L ? (L.short || L.name) : p.title;
-  const tile = badge && !(EDIT && isAdmin());
-  return `<div class="seat${badge ? " hsym" : ""}${tile ? " tile" : ""}"${style} title="${esc(p.title)}">${flag}${badge}<span class="stx"><small class="sfull">${esc(p.title)}</small><small class="sshort${short.length > 11 ? " long" : ""}">${esc(short)}</small>${EDIT && isAdmin() ? holderSel(p, p.land) : `<b>${pl ? `<a href="#/narod/gravets/${esc(pl.id)}">${esc(pl.name)}</a>` : `<i class="vac">${esc(t("vacant"))}</i>`}</b>`}</span>
+  const tile = badge && !canH && !inModal;
+  const occ = L && landOccupied(L) ? ` <span class="tag occ">🔒 ${esc(t("hc.occ"))}</span>` : "";
+  return `<div class="seat${badge ? " hsym" : ""}${tile ? " tile" : ""}${inModal ? " big" : ""}" data-seatcard="${esc(p.id)}"${style} title="${esc(p.title)}">${flag}${badge}<span class="stx"><small class="sfull">${esc(p.title)}${occ}</small><small class="sshort${short.length > 11 ? " long" : ""}">${esc(short)}</small>${canH ? holderSel(p, p.land) : `<b>${pl ? `<a href="#/narod/gravets/${esc(pl.id)}">${esc(pl.name)}</a>` : `<i class="vac">${esc(t("vacant"))}</i>`}</b>`}</span>
     ${avatar(pl || { name: "?" }, badge ? "av sm" : "av md")}${EDIT && isAdmin() ? `<button type="button" class="ghost sm danger" data-sdel="${esc(p.id)}" aria-label="${esc(t("delete"))}">✕</button>` : ""}</div>`;
 }
+const shortOf = p => { const PL = p.place && S.places.find(x => x.id === p.place), L = p.land && land(p.land); return PL ? PL.name : p.chamber === "zemska" && L ? (L.short || L.name) : p.title; };
 // Сотенна лава — згрупована за землями, з гербом землі в заголовку групи
 function sotGroups(sot) {
   const order = lands().map(l => l.id), groups = {};
   sot.forEach(p => { (groups[p.land || ""] = groups[p.land || ""] || []).push(p); });
   return [...order.filter(id => groups[id]), ...(groups[""] ? [""] : []), ...Object.keys(groups).filter(k => k && !order.includes(k))].map(id => {
     const L = land(id);
-    return `<div class="sotgrp"${L && L.color ? ` style="--lc:${esc(L.color)}"` : ""}><h4>${id ? symHtml("land_" + id, "sm") : ""}${esc(L ? L.name : "—")} <span class="badge">${groups[id].length}</span></h4><div class="seats">${groups[id].map(seatRow).join("")}</div></div>`;
+    const o = id && pos("osavul_" + id), op = o && player(o.holder), busy = groups[id].filter(p => p.holder).length;
+    return `<div class="sotgrp"${L && L.color ? ` style="--lc:${esc(L.color)}"` : ""}><h4>${id ? symHtml("land_" + id, "sm") : ""}${esc(L ? L.name : "—")} <span class="badge">${busy}/${groups[id].length}</span>
+      ${id ? `<span class="osv">🛡 ${esc(t("map.osavul"))}: ${op ? `<a href="#/narod/gravets/${esc(op.id)}">${esc(op.name)}</a>` : `<i>${esc(t("vacant"))}</i>`}</span>` : ""}</h4><div class="seats">${groups[id].map(p => seatRow(p)).join("")}</div></div>`;
   }).join("");
+}
+// Земська лава за утвореннями: землі України, далі домініони й автономії
+function zemGroups(zem) {
+  const gOf = p => { const L = land(p.land); return L && L.group && landGroup(L.group) ? L.group : ""; };
+  const out = [["", zem.filter(p => !gOf(p))], ...landGroups().map(g => [g.id, zem.filter(p => gOf(p) === g.id)])].filter(x => x[1].length);
+  return out.map(([gid, list]) => { const g = landGroup(gid);
+    return `<div class="zgrp"${g ? ` style="--gc:${esc(g.color || "#c00")}"` : ""}><h4>${esc(g ? g.name : t("wm.core"))}${g ? ` <small class="hint">${esc(t("wm.gt." + (g.type || "other")))}</small>` : ""} <span class="badge">${list.filter(p => p.holder).length}/${list.length}</span></h4><div class="seats">${list.map(p => seatRow(p)).join("")}</div></div>`; }).join("");
+}
+// порядок місць: земля за землею (землі України, далі утворення) — так сектори півкола збігаються з землями
+function landRank() {
+  const order = [...lands().filter(l => !l.group || !landGroup(l.group)), ...landGroups().flatMap(g => lands().filter(l => l.group === g.id))].map(l => l.id);
+  return id => { const i = order.indexOf(id); return i < 0 ? 999 : i; };
+}
+// розкладка місць у півколі: кілька рядів, у зовнішньому ряду більше місць
+function arc(n, r0, r1, rows) {
+  if (!n) return [];
+  const rs = Array.from({ length: rows }, (_, i) => rows === 1 ? r0 : r0 + (r1 - r0) * i / (rows - 1));
+  const tot = rs.reduce((a, b) => a + b, 0);
+  const cnt = rs.map(r => Math.max(1, Math.round(n * r / tot)));
+  let d = n - cnt.reduce((a, b) => a + b, 0); for (let i = rows - 1; d !== 0; i = (i - 1 + rows) % rows) { if (d > 0) { cnt[i]++; d--; } else if (cnt[i] > 1) { cnt[i]--; d++; } }
+  const pts = [];
+  rs.forEach((r, i) => { for (let k = 0; k < cnt[i]; k++) { const a = Math.PI * (1 - (k + 0.5) / cnt[i]); pts.push({ a, x: r * Math.cos(a), y: -r * Math.sin(a), r, row: i, step: Math.PI * r / cnt[i] }); } });
+  return pts.sort((p, q) => q.a - p.a || p.r - q.r);
+}
+function hemicycle(zem, sot) {
+  const rk = landRank(), byLand = (a, b) => rk(a.land) - rk(b.land) || (a.order ?? 0) - (b.order ?? 0);
+  zem = zem.slice().sort(byLand); sot = sot.slice().sort(byLand);
+  const zRows = zem.length <= 14 ? 1 : zem.length <= 32 ? 2 : 3;
+  const sRows = !sot.length ? 0 : sot.length <= 12 ? 1 : sot.length <= 24 ? 2 : sot.length <= 60 ? 3 : sot.length <= 110 ? 4 : 5;
+  // радіус внутрішнього кола — щоб герби земель були помітними (≈44 одиниці на місце)
+  const R0 = Math.max(110, zem.length * 44 / (Math.PI * zRows)), zR1 = zRows === 1 ? R0 : R0 + 40 * (zRows - 1), sR0 = zR1 + 48, sR1 = sR0 + 26 * Math.max(0, sRows - 1);
+  const RM = sRows ? sR1 : zR1;
+  const zp = arc(zem.length, R0, zR1, zRows), sp = sRows ? arc(sot.length, sR0, sR1, sRows) : [];
+  const zr = Math.min(20, Math.min(...zp.map(p => p.step)) * 0.44, zRows > 1 ? 17 : 20);
+  const sr = sp.length ? Math.max(3.2, Math.min(10, Math.min(...sp.map(p => p.step)) * 0.4, 12)) : 0;
+  const m = me(), uid = "hc";
+  const dot = (p, q, r, big) => {
+    const L = land(p.land), col = (L && L.color) || "#9aa", pl = player(p.holder), vac = !pl;
+    const own = p.place ? sym("place_" + p.place) : sym("land_" + p.land), coat = big && own && own.coat;
+    const occ = L && landOccupied(L), mine = m && p.holder === m.id;
+    return `<g class="hs${vac ? " vac" : ""}${mine ? " me" : ""}" data-hseat="${esc(p.id)}" tabindex="0" role="button" aria-label="${esc(p.title)}: ${esc(pl ? pl.name : t("vacant"))}">
+      <circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${r.toFixed(1)}" style="fill:${esc(col)}" class="hd"/>
+      ${coat ? `<image href="${esc(coat)}" x="${(q.x - r * 0.78).toFixed(1)}" y="${(q.y - r * 0.78).toFixed(1)}" width="${(r * 1.56).toFixed(1)}" height="${(r * 1.56).toFixed(1)}" preserveAspectRatio="xMidYMid meet" clip-path="url(#${uid}c)"/>` : ""}
+      ${occ ? `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${r.toFixed(1)}" fill="url(#${uid}h)" class="ho"/>` : ""}
+      <title>${esc(p.title)} — ${esc(pl ? pl.name : t("vacant"))}</title></g>`;
+  };
+  const chair = pos("chair"), cp = chair && player(chair.holder);
+  const W = RM + 24, H = RM + 58;
+  return `<svg class="hemi" viewBox="${-W} ${-RM - 22} ${2 * W} ${H}" role="group" aria-label="${esc(t("hc.title"))}">
+    <defs><pattern id="${uid}h" patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="rgba(0,0,0,.6)" stroke-width="1.6"/></pattern>
+      <clipPath id="${uid}c" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>
+      <clipPath id="${uid}a" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath></defs>
+    <path class="hfloor" d="M ${-RM - 14} 0 A ${RM + 14} ${RM + 14} 0 0 1 ${RM + 14} 0 Z"/>
+    ${sot.map((p, i) => dot(p, sp[i], sr, false)).join("")}
+    ${zem.map((p, i) => dot(p, zp[i], zr, true)).join("")}
+    ${chair ? `<g class="hs chair${cp ? "" : " vac"}" data-hseat="chair" tabindex="0" role="button" aria-label="${esc(chair.title)}">
+      <circle cx="0" cy="-30" r="27" class="hd"/>${cp && cp.img ? `<image href="${esc(cp.img)}" x="-24" y="-54" width="48" height="48" preserveAspectRatio="xMidYMid slice" clip-path="url(#${uid}a)"/>` : `<text x="0" y="-23" text-anchor="middle" font-size="20">⚖️</text>`}
+      <title>${esc(chair.title)} — ${esc(cp ? cp.name : t("vacant"))}</title></g>
+      <text class="hcap" x="0" y="14" text-anchor="middle">${esc(cp ? cp.name : t("vacant"))}</text>` : ""}
+  </svg>`;
 }
 function overview() {
   const chair = pos("chair");
   const zem = seats().filter(p => p.chamber === "zemska"), sot = seats().filter(p => p.chamber === "sotenna");
   let h = txt("palata", "intro", t("ch.intro"), { cls: "lead" });
   if (isAdmin() && (!chair || zem.length < lands().length)) h += `<div class="card warn small">${esc(t("ch.noSeats"))} <button type="button" class="sm" data-seed>${esc(t("ch.seed"))}</button></div>`;
-  h += `<section class="card"><div class="row between"><h2>${esc(t("ch.compo"))}</h2><span class="hint">${esc(t("ch.quorum", { n: quorumNeed(), of: occupied().length }))}</span></div>
-    ${chair ? `<div class="seats chairrow">${seatRow(chair)}</div>` : ""}
-    <h3>${esc(t("ch.zemska"))} <small class="hint">${esc(t("ch.zemskaHint"))}</small></h3><div class="seats">${zem.map(seatRow).join("") || empty(t("ch.noZem"))}</div>
-    <h3>${esc(t("ch.sotenna"))} <small class="hint">${esc(t("ch.sotennaHint"))}</small></h3>${sot.length ? sotGroups(sot) : empty(t("ch.noSot"))}
-    ${EDIT && isAdmin() ? `<form class="row" data-sadd><input name="title" required maxlength="80" placeholder="${esc(t("ch.sotTitle"))}"><select name="land"><option value="">—</option>${lands().map(l => `<option value="${esc(l.id)}">${esc(l.short || l.name)}</option>`).join("")}</select><button class="sm">+ ${esc(t("ch.addSot"))}</button></form>
-      <p class="hint">${esc(t("ch.appointHint"))}</p>` : ""}
+  const vac = [...zem, ...sot].filter(p => !player(p.holder)), zf = zem.filter(p => player(p.holder)).length, sf = sot.filter(p => player(p.holder)).length;
+  const myApps = S.seatapps.filter(a => a.status === "new");
+  const forMe = myApps.filter(a => { const p = pos(a.pos); return p && canAppoint(p); });
+  h += `<section class="card hcard"><div class="row between"><h2>${esc(t("ch.compo"))}</h2><span class="hint">${esc(t("ch.quorum", { n: quorumNeed(), of: occupied().length }))}</span></div>
+    <div class="hfind"><input type="search" data-hfind placeholder="🔍 ${esc(t("hc.find"))}" aria-label="${esc(t("hc.find"))}" autocomplete="off"><div class="hres" data-hres hidden></div></div>
+    ${hemicycle(zem, sot)}
+    <div class="hstat"><span><b>${esc(t("ch.zemska"))}</b> ${zf}/${zem.length}</span><span><b>${esc(t("ch.sotenna"))}</b> ${sf}/${sot.length}</span><span class="hint">${esc(t("hc.tapHint"))}</span></div>
+    ${forMe.length ? `<div class="card warn small">📨 ${esc(t("hc.appsWaiting", { n: forMe.length }))} ${forMe.slice(0, 6).map(a => `<button type="button" class="sm" data-hopen="${esc(a.pos)}">${esc((pos(a.pos) || {}).title || a.pos)}</button>`).join(" ")}</div>` : ""}
+    ${vac.length ? (() => { const b = p => `<button type="button" class="linkish" data-hopen="${esc(p.id)}">${esc(shortOf(p))}</button>`;
+      return `<div class="hvac"><b>⚪ ${esc(t("hc.vacant", { n: vac.length }))}:</b> ${vac.slice(0, 10).map(b).join(", ")}${vac.length > 10 ? ` <details class="inl"><summary>+${vac.length - 10}</summary>${vac.slice(10).map(b).join(", ")}</details>` : ""}</div>`; })() : ""}
+    <details class="hlist"><summary><b>📋 ${esc(t("hc.list"))}</b></summary>
+      ${chair ? `<div class="seats chairrow">${seatRow(chair)}</div>` : ""}
+      <h3>${esc(t("ch.zemska"))} <small class="hint">${esc(t("ch.zemskaHint"))}</small></h3>${zem.length ? zemGroups(zem) : empty(t("ch.noZem"))}
+      <h3>${esc(t("ch.sotenna"))} <small class="hint">${esc(t("ch.sotennaHint"))}</small></h3>${sot.length ? sotGroups(sot) : empty(t("ch.noSot"))}
+      ${EDIT && isAdmin() ? `<form class="row" data-sadd><input name="title" required maxlength="80" placeholder="${esc(t("ch.sotTitle"))}"><select name="land"><option value="">—</option>${lands().map(l => `<option value="${esc(l.id)}">${esc(l.short || l.name)}</option>`).join("")}</select><button class="sm">+ ${esc(t("ch.addSot"))}</button></form>
+        <p class="hint">${esc(t("ch.appointHint"))}</p>` : ""}
+    </details>
   </section>`;
   if (EDIT && isAdmin()) h += settings();
   h += newBillBlock();
@@ -192,8 +268,55 @@ function votingBlock(b, ov) {
 
 // ---------- дії ----------
 const DEFAULT_CHAIR = { title: "Голова Палати Земель", order: 100, appointBy: "election", chamber: "chair", holder: "" };
+// спливна плитка місця: той самий дизайн картки + призначення, кандидатури
+function seatModal(id) {
+  const p = pos(id); if (!p) return;
+  const pl = player(p.holder), m = me(), L = p.land && land(p.land);
+  const apps = S.seatapps.filter(a => a.pos === id && a.status === "new");
+  const mine = m && apps.find(a => a.pid === m.id);
+  const canApply = !pl && m && isCitizen() && p.appointBy === "osavul" && p.place;
+  let body = `<div class="seats one">${seatRow(p, true)}</div>`;
+  if (L && landOccupied(L)) body += `<p class="hint">🔒 ${esc(t("hc.occHint"))}</p>`;
+  if (!pl && p.appointBy === "election") body += `<p class="hint">🗳 ${esc(t("hc.byElection"))} <a href="#/derzhava/vybory" data-close>${esc(t("hc.toElections"))}</a></p>`;
+  if (canApply) body += mine ? `<p class="tag ok">✅ ${esc(t("hc.applied"))}</p> <button type="button" class="ghost sm" data-appdel="${esc(mine.id)}">${esc(t("hc.cancelApp"))}</button>`
+    : `<button type="button" class="primary" data-apply="${esc(id)}">🙋 ${esc(t("hc.apply"))}</button><p class="hint">${esc(t("hc.applyHint"))}</p>`;
+  if (canAppoint(p) && apps.length) body += `<h4>📨 ${esc(t("hc.apps"))}</h4><div class="happs">${apps.map(a => { const c = player(a.pid);
+    return `<div class="row between"><span>${c ? avatar(c, "av sm") : ""} <b>${esc(c ? c.name : a.pid)}</b></span><span class="row"><button type="button" class="primary sm" data-appok="${esc(a.id)}">${esc(t("hc.appoint"))}</button><button type="button" class="ghost sm" data-appno="${esc(a.id)}">${esc(t("hc.reject"))}</button></span></div>`; }).join("")}</div>`;
+  if (L) body += `<p class="hend"><a href="#/derzhava/karta/${esc(L.id)}" data-close>${esc(t("hc.toLand", { x: L.name }))} →</a></p>`;
+  const w = modal(p.title, body, { wide: false });
+  bindHolders(w);
+  const ap = w.querySelector("[data-apply]");
+  if (ap) ap.onclick = async () => { if (await run(() => B.set("ud_seatapps", id + "_" + m.id, { pos: id, pid: m.id, land: p.land || "", note: "", status: "new", at: B.now() }), t("hc.applied"))) { log("chamber", `🙋 ${p.title}`); closeModal(); } };
+  const ad = w.querySelector("[data-appdel]");
+  if (ad) ad.onclick = async () => { if (await run(() => B.del("ud_seatapps", ad.dataset.appdel), t("deleted"))) closeModal(); };
+  w.querySelectorAll("[data-appok]").forEach(b => b.onclick = async () => {
+    const a = S.seatapps.find(x => x.id === b.dataset.appok), c = a && player(a.pid); if (!a) return;
+    if (await run(() => B.batch([{ op: "update", c: "ud_positions", id, v: { holder: a.pid, since: B.now() } }, { op: "update", c: "ud_seatapps", id: a.id, v: { status: "ok" } }]), t("saved"))) { log("appoint", `${p.title}: ${c ? c.name : a.pid}`); closeModal(); }
+  });
+  w.querySelectorAll("[data-appno]").forEach(b => b.onclick = async () => { await run(() => B.update("ud_seatapps", b.dataset.appno, { status: "no" }), t("saved")); closeModal(); });
+}
 export function mount(root, parts) {
   bindHolders(root);
+  // півколо: натискання / Enter на місці — спливна плитка
+  root.querySelectorAll("[data-hseat]").forEach(g => {
+    g.addEventListener("click", () => seatModal(g.dataset.hseat));
+    g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); seatModal(g.dataset.hseat); } });
+  });
+  root.querySelectorAll("[data-hopen]").forEach(b => b.onclick = () => seatModal(b.dataset.hopen));
+  // пошук депутата
+  const hf = root.querySelector("[data-hfind]"), hr = root.querySelector("[data-hres]");
+  if (hf) {
+    const mark = ids => root.querySelectorAll("[data-hseat]").forEach(g => g.classList.toggle("hit", ids.includes(g.dataset.hseat)));
+    hf.oninput = () => {
+      const q = hf.value.trim().toLowerCase();
+      if (!q) { hr.hidden = true; mark([]); return; }
+      const found = seats().filter(p => { const pl = player(p.holder); return (pl && pl.name.toLowerCase().includes(q)) || p.title.toLowerCase().includes(q); }).slice(0, 8);
+      mark(found.map(p => p.id));
+      hr.innerHTML = found.length ? found.map(p => { const pl = player(p.holder); return `<button type="button" data-hpick="${esc(p.id)}">${pl ? `<b>${esc(pl.name)}</b> · ` : ""}${esc(p.title)}</button>`; }).join("") : `<p class="hint">${esc(t("hc.notFound"))}</p>`;
+      hr.hidden = false;
+      hr.querySelectorAll("[data-hpick]").forEach(b => b.onclick = () => seatModal(b.dataset.hpick));
+    };
+  }
   const seed = root.querySelector("[data-seed]");
   if (seed) seed.onclick = async () => {
     const ops = [];
