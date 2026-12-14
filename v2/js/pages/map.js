@@ -1,7 +1,7 @@
 // 🗺 Карта: 9 земель і Київ, сторінка землі з Осавулом, представником у Палаті, уділами (джури) і містами (війти).
 // Уділ або місто = документ ud_places + посада pl_<id> у Сотенній лаві Палати, яку призначає Крайовий Осавул.
 import { asset } from "../ui.js";
-import { meetsRank, S, B, me, pos, player, lands, land, landsFromPlan, landGroups, landGroup, occRegions, landOccupied, canLands, canAppoint, canPlaces, isAdmin, isCitizen, log, changed } from "../store.js";
+import { meetsRank, S, B, me, pos, player, lands, land, landsFromPlan, landGroups, landGroup, occRegions, landOccupied, landTitle, canLands, canAppoint, canPlaces, isAdmin, isCitizen, log, changed } from "../store.js";
 import { worldMapBlock, mountWorldMap, saveLands, mapWork } from "./worldmap.js";
 import { EDIT } from "../app.js";
 import { t } from "../i18n.js";
@@ -194,7 +194,10 @@ export function mount(root, parts) {
   if (le) le.onsubmit = async e => {
     e.preventDefault();
     let nm = "";
-    if (await saveLands(D => { const x = D.list.find(y => y.id === id); Object.assign(x, { name: le.name.value.trim().slice(0, 60) || x.name, short: le.short.value.trim().slice(0, 30), color: le.color.value, group: le.group.value }); if (!x.group) delete x.group; nm = x.name; })) log("lands", nm);
+    const nn = le.name.value.trim().slice(0, 60) || l.name, ns = le.short.value.trim().slice(0, 30);
+    // адмін одразу переписує й збережені назви посад цієї землі (їх бачить і бот)
+    const ops = isAdmin() ? ["seat_", "osavul_"].map(k => pos(k + id)).filter(Boolean).map(p => ({ op: "update", c: "ud_positions", id: p.id, v: { title: landTitle(String(p.title).includes(":") ? String(p.title).split(":")[0].trim() : (p.id.startsWith("seat_") ? "Представник" : "Крайовий Осавул"), { name: nn, short: ns }) } })) : [];
+    if (await saveLands(D => { const x = D.list.find(y => y.id === id); Object.assign(x, { name: nn, short: ns, color: le.color.value, group: le.group.value }); if (!x.group) delete x.group; nm = x.name; }, {}, ops)) log("lands", nm);
   };
   root.querySelectorAll("[data-rmove]").forEach(s => s.onchange = async () => {
     const to = s.value; if (to === id) return;

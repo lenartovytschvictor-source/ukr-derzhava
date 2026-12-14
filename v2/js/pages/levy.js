@@ -20,11 +20,26 @@ export const weekNow = () => weekOf(Date.now(), cfg());
 const holderOf = id => { const p = pos(id); return p && p.holder && player(p.holder) ? p.holder : ""; };
 export const computeSharesNow = res => computeShares(res, lands().filter(l => l.id !== "kyiv" || (l.regions || []).length), holderOf);
 // запасний варіант на випадок, якщо бот не працює: тиждень створює браузер уряду (справи до суду відкриває бот)
-const DONE = { week: "" };
+const DONE = { week: "", sig: "" };
+// частки поточного тижня завжди відповідають тим, хто зараз Осавул (до строку): нові Осавули отримують частку,
+// звільнені — випадають; позначки «здав / частково» тих самих людей зберігаються
+export function mergeShares(old, fresh) {
+  return fresh.map(s => { const o = (old || []).find(x => x.land === s.land && x.pid === s.pid); return o ? { ...s, status: o.status, ...(o.markedBy ? { markedBy: o.markedBy, markedAt: o.markedAt } : {}), ...(o.caseId ? { caseId: o.caseId, caseNo: o.caseNo } : {}) } : s; });
+}
+export const shareSig = sh => JSON.stringify((sh || []).map(s => [s.land, s.pid, s.regions, s.res]));
+function syncCurrent(lv) {
+  if (!lv || Date.parse(lv.due) <= Date.now()) return;
+  const fresh = mergeShares(lv.shares, computeSharesNow(lv.res));
+  const sig = lv.id + shareSig(fresh);
+  if (DONE.sig === sig || shareSig(fresh) === shareSig(lv.shares)) return;
+  DONE.sig = sig;
+  B.update("ud_levies", lv.id, { shares: fresh }).then(() => log("econ", `📦 ${lv.week}: ${t("lv.synced")}`)).catch(() => { DONE.sig = ""; });
+}
 export function levyAuto() {
-  const c = cfg(), m = me(); if (!m || !S.levyLoaded || !canLevy() || !levyOn(c)) return;
-  const wk = weekNow();
-  if (DONE.week === wk.id || S.levies.some(x => x.id === wk.id)) return;
+  const c = cfg(), m = me(); if (!m || !S.levyLoaded || !canLevy()) return;
+  const wk = weekNow(), cur = S.levies.find(x => x.id === wk.id);
+  if (cur) return syncCurrent(cur);
+  if (!levyOn(c) || DONE.week === wk.id) return;
   DONE.week = wk.id;
   B.get("ud_levies", wk.id).then(ex => {
     if (ex) return;
@@ -86,7 +101,7 @@ export function mountLevy(root) {
   if (rd) rd.onclick = async () => {
     const lv = S.levies.find(x => x.id === rd.dataset.lvredo); if (!lv) return;
     // перерахувати поточний тиждень за новими сумами/Осавулами; позначки й справи збережених Осавулів лишаються
-    const fresh = computeSharesNow(cfg().res).map(s => { const old = (lv.shares || []).find(o => o.land === s.land && o.pid === s.pid); return old ? { ...s, status: old.status, ...(old.caseId ? { caseId: old.caseId, caseNo: old.caseNo } : {}) } : s; });
+    const fresh = mergeShares(lv.shares, computeSharesNow(cfg().res));
     if (await run(() => B.update("ud_levies", lv.id, { res: cfg().res || {}, shares: fresh }), t("saved"))) log("econ", `📦 ${lv.week}: ${t("lv.redo")}`);
   };
   root.querySelectorAll("[data-lvmark]").forEach(b => b.onclick = async () => {

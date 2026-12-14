@@ -30,11 +30,12 @@ export async function initStore() {
   await B.init();
   // загальнодоступні дані
   B.watch("ud_players", r => { S.players = r; changed(); }, e => fail(e));
-  B.watch("ud_positions", r => { S.positions = r.sort((a, b) => (a.order ?? 99) - (b.order ?? 99)); changed(); }, e => fail(e));
+  B.watch("ud_positions", r => { S.positions = r.sort((a, b) => (a.order ?? 99) - (b.order ?? 99)); fixTitles(); changed(); }, e => fail(e));
   B.watch("ud_texts", r => { S.texts = Object.fromEntries(r.map(x => [x.id, x])); changed(); }, e => fail(e));
   B.watchDoc("ud_config", "lands", d => {
     S.lands = d && Array.isArray(d.list) ? d.list : null;
     S.landGroups = d && Array.isArray(d.groups) ? d.groups : [];
+    fixTitles();
     S.mapView = d && Array.isArray(d.view) && d.view.length === 4 ? d.view : null;
     changed();
   });
@@ -246,6 +247,17 @@ export async function loadDefaults() {
 export const lands = () => S.lands || LANDS_DEFAULT;
 export const landsFromPlan = () => LANDS_DEFAULT;
 export const land = id => lands().find(l => l.id === id) || null;
+// назви посад земель завжди за поточною назвою землі: «Представник: <земля>», «Крайовий Осавул: <земля>»
+// (зберігаємо префікс до двокрапки, міняємо лише назву землі)
+export const landTitle = (prefix, l) => `${prefix}: ${l.short || l.name}`;
+export function fixTitles() {
+  for (const p of S.positions || []) {
+    const m = /^(seat|osavul)_(.+)$/.exec(p.id || ""); if (!m) continue;
+    const l = land(m[2]); if (!l) continue;
+    const pre = String(p.title || "").includes(":") ? String(p.title).split(":")[0].trim() : (m[1] === "seat" ? "Представник" : "Крайовий Осавул");
+    p.title = landTitle(pre, l);
+  }
+}
 // утворення над землями: домініони («клини»), автономії тощо
 export const landGroups = () => (S.landGroups || []).slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 export const landGroup = id => (S.landGroups || []).find(g => g.id === id) || null;
