@@ -8,6 +8,8 @@ import { admin, db, FV, TS, TG, SITE, H, ms, short, kyiv, link, all, one, sleep,
 import { readFileSync } from "node:fs";
 // спільний із сайтом модуль автоматичних дій законів (лежить у папці сайту v2)
 import { fxOps, fxPending } from "../v2/js/effects.js";
+// спільні з сайтом розрахунки тижневого внеску земель
+import { weekOf, computeShares, levyOn } from "../v2/js/levyc.js";
 
 const NOW = Date.now();
 const LOG = [];
@@ -125,6 +127,60 @@ async function effects(D) {
   }
 }
 
+// ---------- 1в. Тижневий внесок земель: створення тижня й справи до суду після строку ----------
+const RESN = { silver: "срібло", coal: "вугілля", oil: "нафта", ore: "руда" };
+const kyivT = v => new Intl.DateTimeFormat("uk-UA", { timeZone: "Europe/Kiev", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(v));
+const resText = r => Object.entries(r || {}).filter(([, v]) => v).map(([k, v]) => `${RESN[k] || k} ${v}`).join(" · ");
+async function levy(D) {
+  const cfg = (await one("ud_config", "levy")) || {};
+  const landsList = ((await one("ud_config", "lands")) || {}).list || [];
+  const players = new Set(D.players.map(p => p.id));
+  const holderOf = id => { const p = D.positions.find(x => x.id === id); return p && p.holder && players.has(p.holder) ? p.holder : ""; };
+  D.landNames = Object.fromEntries(landsList.map(l => [l.id, l.name]));
+  const wk = weekOf(NOW, cfg);
+  if (levyOn(cfg) && !D.levies.some(l => l.id === wk.id)) {
+    const shares = computeShares(cfg.res, landsList.filter(l => l.id !== "kyiv" || (l.regions || []).length), holderOf);
+    if (shares.length) {
+      const doc = { week: wk.id, start: wk.start, due: wk.due, res: cfg.res, shares, at: FV.serverTimestamp(), by: "bot" };
+      try { await db.doc(`ud_levies/${wk.id}`).create(doc); D.levies.push({ id: wk.id, ...doc, at: TS.now() }); say(`Внесок ${wk.id}: розподілено між ${shares.length} землями`); }
+      catch (_) { /* тиждень уже створив сайт */ }
+    }
+  }
+  // після строку (+1 година на позначки) — справа до Генерального Суду на кожного, хто не здав повністю
+  const pros = holderOf("prosecutor");
+  for (const lv of D.levies) {
+    if (!lv.due || Date.parse(lv.due) + 3600e3 > NOW) continue;
+    const shares = (lv.shares || []).map(s => ({ ...s })); let n = 0;
+    for (const s of shares) {
+      if (s.status === "paid" || s.caseId || !s.pid || !players.has(s.pid) || s.pid === pros) continue;
+      const cref = db.doc("ud_counters/cases"), ref = db.collection("ud_cases").doc(), land = D.landNames[s.land] || s.land;
+      const st = { open: "не позначено", part: "здано частково", no: "не здано" }[s.status] || s.status;
+      const v = { title: `Невнесення тижневого внеску: ${land}, ${lv.week}`.slice(0, 150),
+        text: `Крайовий Осавул землі «${land}» не вніс тижневий внесок за ${lv.week} до ${kyivT(Date.parse(lv.due))}.\nЧастка землі: ${resText(s.res)}.\nСтатус: ${st}.\n\nСправу відкрито автоматично.`,
+        plaintiff: pros, defendant: s.pid, forState: true, closed: false, status: "filed", judge: "", parties: [...new Set([pros, s.pid].filter(Boolean))], auto: true, at: FV.serverTimestamp() };
+      const no = await db.runTransaction(async tx => { const c = await tx.get(cref); const k = ((c.exists && c.data().n) || 0) + 1; tx.set(cref, { n: k }, { merge: true }); tx.set(ref, { no: k, ...v }); return k; });
+      s.caseId = ref.id; s.caseNo = no; n++;
+      D.cases.push({ id: ref.id, no, ...v, at: TS.now() });
+      say(`Внесок ${lv.week}: справа № ${no} — ${land}`);
+    }
+    if (n) { await db.doc(`ud_levies/${lv.id}`).update({ shares }); lv.shares = shares; }
+  }
+}
+
+// ---------- 1г. Трудові книжки: фіксуємо, хто й коли обіймав посади ----------
+async function service(D) {
+  const open = (await db.collection("ud_service").where("to", "==", null).get()).docs.map(d => ({ id: d.id, ref: d.ref, ...d.data() })).filter(r => !r.manual);
+  const batch = db.batch(); let n = 0;
+  for (const p of D.positions) {
+    const cur = open.filter(r => r.pos === p.id);
+    for (const r of cur) if (r.pid !== p.holder) { batch.update(r.ref, { to: FV.serverTimestamp() }); n++; }
+    if (p.holder && !cur.some(r => r.pid === p.holder)) { batch.set(db.collection("ud_service").doc(), { pid: p.holder, pos: p.id, title: p.title || p.id, from: p.since || FV.serverTimestamp(), to: null }); n++; }
+    if (n > 400) break;
+  }
+  for (const r of open) if (!D.positions.some(p => p.id === r.pos)) { batch.update(r.ref, { to: FV.serverTimestamp() }); n++; }
+  if (n) { await batch.commit(); say(`Трудові книжки: записано змін — ${n}`); }
+}
+
 // ---------- 2. Стрічка подій у Telegram ----------
 const name = (D, pid) => (D.players.find(p => p.id === pid) || {}).name || "—";
 function feed(D) {
@@ -159,6 +215,7 @@ function feed(D) {
     if (!em.on || ms(em.until) <= NOW) add("em2:" + em.from, Math.min(NOW, ms(em.ended) || ms(em.until) || NOW), "✅ Надзвичайний стан завершено");
   }
   for (const x of D.chdocs || []) add("chd:" + x.id, x.at, `${x.kind === "msg" ? "✉️ <b>Послання Патріарха</b>" : `📜 <b>Постанова Церкви № ${x.no || "?"}</b>`}\n«${H(x.title)}»\n\n${H(short(x.text, 500))}\n\n${link("narod/tserkva", "Церква")}`);
+  for (const lv of D.levies || []) add("lv:" + lv.id, lv.at, `📦 <b>Тижневий внесок земель · ${H(lv.week)}</b>\nДо ${H(kyivT(Date.parse(lv.due)))}\n\n${(lv.shares || []).map(s => `• ${H(D.landNames && D.landNames[s.land] || s.land)} — ${H(name(D, s.pid))}: ${H(resText(s.res))}`).join("\n")}\n\n${link("derzhava/ekonomika", "Економіка")}`);
   for (const c of D.cases) if (!c.closed && c.status === "verdict") add("cv:" + c.id, c.decidedAt, `⚖️ <b>Суд: вирок у справі № ${c.no}</b>\n«${H(c.title)}»\n${H(name(D, c.plaintiff))} ⟶ ${H(name(D, c.defendant))}\n\n${link("zakon/sud/" + c.id, "Вирок")}`);
   const awards = Object.fromEntries(D.awards.map(a => [a.id, a]));
   for (const g of D.grants) if (!g.revoked && awards[g.award]) add("aw:" + g.id, g.at, `🏅 ${H(name(D, g.pid))} нагороджено «${H(awards[g.award].name)}»${g.reason ? `\n${H(short(g.reason, 200))}` : ""}`);
@@ -229,6 +286,15 @@ async function personal(D) {
       if (x.due) { const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kiev" }).format(new Date(NOW)); const left = Math.round((Date.parse(x.due + "T12:00:00Z") - Date.parse(today + "T12:00:00Z")) / 864e5);
         if (left >= 0 && left <= 1) out.push({ pid: x.pid, key: `dd:${x.id}:${x.due}`, text: `⏰ ${left ? "Завтра" : "Сьогодні"} термін внеску: <b>${H(x.what)}</b>.` }); }
     }
+    // тижневий внесок: новий тиждень, за добу й за 2 години до строку (кожне — один раз)
+    for (const lv of D.levies || []) for (const sh of lv.shares || []) {
+      if (sh.status !== "open" || !lv.due) continue;
+      const left = Date.parse(lv.due) - NOW; if (left <= 0) continue;
+      const what = `📦 Тижневий внесок землі «${H(D.landNames && D.landNames[sh.land] || sh.land)}» за ${H(lv.week)}: <b>${H(resText(sh.res))}</b>\nСтрок — ${H(kyivT(Date.parse(lv.due)))}.\n${link("derzhava/ekonomika", "Економіка")}`;
+      out.push({ pid: sh.pid, key: `lvn:${lv.id}:${sh.pid}`, text: what });
+      if (left <= 24 * 3600e3) out.push({ pid: sh.pid, key: `lv24:${lv.id}:${sh.pid}`, text: `⏰ До строку менше доби.\n${what}` });
+      if (left <= 2 * 3600e3) out.push({ pid: sh.pid, key: `lv2:${lv.id}:${sh.pid}`, text: `🚨 До строку менше 2 годин! Якщо не здати, буде відкрито справу в суді.\n${what}` });
+    }
     for (const c of D.dms) if (ms(c.at) > since && c.last) for (const pid of c.members || []) if (pid !== c.last.by)
       out.push({ pid, key: `dm:${c.id}:${ms(c.at)}`, text: `✉️ Нове особисте повідомлення від ${H(name(D, c.last.by))}.\n${link("chat/osobysti/" + c.id, "Відкрити")}` });
   }
@@ -284,8 +350,8 @@ async function scrub() {
 const D = {};
 for (const c of ["players", "positions", "bills", "elections", "news", "laws", "codes", "awards", "grants", "stars", "states", "treaties", "holidays"]) D[c] = await all("ud_" + c);
 D.cases = await all("ud_cases"); D.dms = await all("ud_dms"); D.dues = await all("ud_dues");
-D.chdocs = await all("ud_chdocs"); D.govvotes = await all("ud_govvotes");
-for (const [label, fn] of [["Таймери", () => timers(D)], ["Дії законів", () => effects(D)], ["Стан", async () => { D.site = (await one("ud_config", "site")) || {}; }], ["Прибирання", scrub], ["Telegram", () => telegram(D)], ["Особисті", () => personal(D)], ["Копія", backup]]) {
+D.chdocs = await all("ud_chdocs"); D.govvotes = await all("ud_govvotes"); D.levies = await all("ud_levies");
+for (const [label, fn] of [["Таймери", () => timers(D)], ["Дії законів", () => effects(D)], ["Внески", () => levy(D)], ["Трудові книжки", () => service(D)], ["Стан", async () => { D.site = (await one("ud_config", "site")) || {}; }], ["Прибирання", scrub], ["Telegram", () => telegram(D)], ["Особисті", () => personal(D)], ["Копія", backup]]) {
   try { await fn(); } catch (err) { say(`${label}: помилка — ${err.message}`); }
 }
 await db.doc("ud_bot/state").set({ at: NOW, log: LOG.slice(-30) });
