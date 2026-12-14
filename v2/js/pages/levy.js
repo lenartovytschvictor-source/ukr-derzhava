@@ -13,8 +13,9 @@ export const RES = [["silver", "🥈"], ["coal", "⚫"], ["oil", "🛢"], ["ore"
 export const canLevy = () => isAdmin() || isHetman() || holds("finance") || holds("pysar");
 const cfg = () => S.levyCfg || {};
 
-const resStr = r => RES.filter(([k]) => r && r[k]).map(([k, ic]) => `${ic} ${t("lv.r." + k)} ${r[k]}`).join(" · ");
-export const resHtml = r => RES.filter(([k]) => r && r[k]).map(([k, ic]) => `<span class="rchip">${ic} ${esc(t("lv.r." + k))} <b>${r[k]}</b></span>`).join("") || `<span class="hint">—</span>`;
+const num = n => Number(n || 0).toLocaleString(document.documentElement.lang || "uk");
+const resStr = r => RES.filter(([k]) => r && r[k]).map(([k, ic]) => `${ic} ${t("lv.r." + k)} ${num(r[k])}`).join(" · ");
+export const resHtml = r => RES.filter(([k]) => r && r[k]).map(([k, ic]) => `<span class="rchip">${ic} ${esc(t("lv.r." + k))} <b>${num(r[k])}</b></span>`).join("") || `<span class="hint">—</span>`;
 export const weekNow = () => weekOf(Date.now(), cfg());
 const holderOf = id => { const p = pos(id); return p && p.holder && player(p.holder) ? p.holder : ""; };
 export const computeSharesNow = res => computeShares(res, lands().filter(l => l.id !== "kyiv" || (l.regions || []).length), holderOf);
@@ -63,7 +64,7 @@ export function levySection() {
   } else h += `<p class="hint">${esc(c.on ? t("lv.waiting") : t("lv.off"))}</p>`;
   if (ed) h += `<details class="lvcfg"><summary><b>⚙️ ${esc(t("lv.settings"))}</b></summary><form class="form" data-lvcfg>
       <label class="chk"><input type="checkbox" name="on"${c.on ? " checked" : ""}> ${esc(t("lv.on"))}</label>
-      <div class="lvgrid">${RES.map(([k, ic]) => `<label>${ic} ${esc(t("lv.r." + k))}<input type="number" name="${k}" min="0" max="1000000" step="1" value="${esc((c.res || {})[k] || 0)}"></label>`).join("")}</div>
+      <div class="lvgrid">${RES.map(([k, ic]) => `<label>${ic} ${esc(t("lv.r." + k))}<input type="number" name="${k}" min="0" max="1000000000000" step="1" value="${esc((c.res || {})[k] || 0)}"></label>`).join("")}</div>
       <div class="row2"><label>${esc(t("lv.dow"))}<select name="dow">${[1, 2, 3, 4, 5, 6, 0].map(d => `<option value="${d}"${(c.dow ?? 6) === d ? " selected" : ""}>${esc(new Date(2024, 0, d === 0 ? 7 : d).toLocaleDateString(document.documentElement.lang || "uk", { weekday: "long" }))}</option>`).join("")}</select></label>
       <label>${esc(t("lv.time"))}<input type="time" name="time" value="${esc(c.time || "20:00")}"></label></div>
       <p class="hint">${esc(t("lv.cfgHint"))}</p>
