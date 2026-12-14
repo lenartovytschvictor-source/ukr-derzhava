@@ -1,6 +1,7 @@
 // 👥 Народ: Громадяни · Військо · Церква · Історія УД (+ сторінка гравця)
 import { asset } from "../ui.js";
 import { S, B, player, me, lands, land, positionsOf, canPlayers, canHistory, canAppoint, emailOf, log } from "../store.js";
+import { workbook, mountWorkbook } from "./workbook.js";
 import { EDIT, render as rerender, go } from "../app.js";
 import { t } from "../i18n.js";
 import { esc, avatar, profUrl, run, modal, closeModal, confirmBox, pickImage, today, normEmail, okEmail, profNum, toast } from "../ui.js";
@@ -79,7 +80,7 @@ function playerPage(id) {
       ${EDIT && canPlayers() ? `<button type="button" class="sm" data-pedit="${esc(p.id)}">✏️ ${esc(t("edit"))}</button>` : ""}</p>
     ${mail ? `<p class="hint">✉️ ${esc(mail)} <span class="muted">(${esc(t("pl.mailPrivate"))})</span></p>` : ""}
   </div></section>
-  ${serviceBlock(p)}${awardsBlock(p)}`;
+  ${serviceBlock(p)}${awardsBlock(p)}${workbook(p)}`;
 }
 // військова служба на сторінці гравця
 function serviceBlock(p) {
@@ -284,6 +285,7 @@ function historyEditor(h) {
 }
 
 export function mount(root, parts) {
+  if (parts[0] === "gravets" && parts[1]) mountWorkbook(root, parts[1]);
   if (parts[0] === "viysko") return army.mount(root, parts);
   if (parts[0] === "nagorody") return awards.mount(root, parts);
   if (parts[0] === "tserkva") return church.mount(root, parts);

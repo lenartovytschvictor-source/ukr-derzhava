@@ -12,6 +12,7 @@ import * as news from "./pages/news.js";
 import * as chat from "./pages/chat.js";
 import * as profile from "./pages/profile.js";
 import * as admin from "./pages/admin.js";
+import { levyBar, levyAuto } from "./pages/levy.js";
 
 const PAGES = { "": home, derzhava: state, zakon: law, narod: people, chat, profil: profile, admin, novyny: news };
 const NAV = [
@@ -87,7 +88,8 @@ export function render(force) {
   const y = window.scrollY;
   const em = emergency();
   const emBar = em ? `<div class="emerbar" role="alert">🚨 <b>${esc(t("em.bar"))}</b>${em.reason ? " — " + esc(em.reason) : ""} <span>${esc(t("em.until", { x: new Date(em.until).toLocaleString(lang(), { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) }))}</span></div>` : "";
-  app.innerHTML = `${demoBar()}${header()}${nav()}${emBar}<main id="main" tabindex="-1">${S.err && isAdmin() ? `<div class="card warn small">⚠️ ${esc(S.err)}</div>` : ""}${body}</main>
+  try { levyAuto(); } catch (_) {}
+  app.innerHTML = `${demoBar()}${header()}${nav()}${emBar}${levyBar()}<main id="main" tabindex="-1">${S.err && isAdmin() ? `<div class="card warn small">⚠️ ${esc(S.err)}</div>` : ""}${body}</main>
     <footer class="foot">${esc(t("site.name"))} · DragPolit</footer>`;
   if (P.mount) try { P.mount(document.getElementById("main"), R.parts); } catch (e) { console.error(e); }
   try { applySeason(); } catch (e) { console.error(e); }

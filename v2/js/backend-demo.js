@@ -1,6 +1,6 @@
 // Демо-режим (?demo=1): усе зберігається лише в цьому браузері, база не потрібна.
 // Потрібен, щоб подивитися сайт без входу і щоб перевіряти його під час розробки.
-const KEY = "ud2-demo-v11";
+const KEY = "ud2-demo-v12";
 const OWNER = "lenartovytsch.victor@gmail.com";
 export const isDemo = true;
 
@@ -80,7 +80,7 @@ function seed() {
   ] };
   return {
     ud_players: players, ud_links: links, ud_positions: positions,
-    ud_config: { admins: { emails: [] }, chat: { mods: ["p3"] }, bot: { username: "UkrDerzhavaBot" },
+    ud_config: { admins: { emails: [] }, chat: { mods: ["p3"] }, bot: { username: "UkrDerzhavaBot" }, levy: { on: true, res: { silver: 120, coal: 60, oil: 30, ore: 24 }, dow: 6, time: "20:00" },
       site: { stateName: "Українська Держава", motto: "Воля, Злагода, Держава", anthemTitle: "Гімн Української Держави", anthemText: "Перший рядок гімну\nДругий рядок гімну", anthemUrl: "", season: "auto" } },
     ud_bills: bills, "ud_bills/b1/votes": { p6: { v: "for", seat: "seat_volyn", at: T0 - H }, p3: { v: "against", seat: "seat_halych", at: T0 - H }, p7: { v: "for", seat: "seat_prychornomor", at: T0 - H } },
     "ud_bills/b3/signs": { p4: { at: T0 - 40 * H }, p7: { at: T0 - 20 * H } },
@@ -101,7 +101,11 @@ function seed() {
     "ud_govvotes/gv1/votes": { p2: { v: "for", at: T0 - 2 * H }, p5: { v: "against", at: T0 - H } },
     "ud_govvotes/gv2/votes": { p2: { v: "for", at: T0 - 40 * H }, p6: { v: "for", at: T0 - 40 * H }, p3: { v: "against", at: T0 - 40 * H } },
     ud_seatapps: { pl_x2_p7: { pos: "pl_x2", pid: "p7", land: "sloboda", note: "", status: "new", at: T0 - 3 * H } },
-    ud_eparchies: { e1: { name: "Київська єпархія", img: "", bishop: "p9", lands: ["kyiv", "kyivska"], order: 0 } },
+    ud_eparchies: { e1: { name: "Київська єпархія", img: "", bishop: "p9", lands: ["kyiv", "kyivska", "volyn", "podillia", "naddnipro"], order: 0, color: "#2f6fb5" },
+      e2: { name: "Галицька єпархія", img: "", bishop: "", lands: ["halych", "zakarpattia"], order: 1, color: "#c0392b" } },
+    ud_levies: { "2026-W40": { week: "2026-W40", start: "2026-09-28", due: "2026-10-04T17:00:00.000Z", res: { silver: 40, coal: 20 }, at: T0 - 70 * 24 * H,
+      shares: [{ land: "halych", pid: "p3", regions: 2, res: { silver: 20, coal: 10 }, status: "paid" }, { land: "sloboda", pid: "p4", regions: 2, res: { silver: 20, coal: 10 }, status: "no", caseId: "c1", caseNo: 1 }] } },
+    ud_service: { sv1: { pid: "p3", pos: "", title: "Генеральний Писар", from: "2026-08-01", to: "2026-10-15", note: "", manual: true } },
     ud_chdocs: { m1: { kind: "msg", no: 0, title: "Послання до Дня Святого Миколая", text: "Дорогі браття й сестри! Вітаю вас із наближенням свята.\n\nБережіть одне одного.", by: "p9", at: T0 - 6 * H },
       d1: { kind: "dec", no: 1, title: "Про церковний календар", text: "Затвердити церковний календар на 2026–2027 роки.", by: "p9", at: T0 - 30 * H } },
     ud_protocols: { pr1: { no: 1, pid: "p10", what: "Образа в загальному чаті", law: "", text: "", fine: "20 000 срібла", due: "2026-11-20", status: "open", by: "p3", at: T0 - 100 * H } },

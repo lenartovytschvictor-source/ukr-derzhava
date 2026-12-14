@@ -8,7 +8,11 @@ import { EDIT, go } from "../app.js";
 import { t } from "../i18n.js";
 
 const NS = "http://www.w3.org/2000/svg";
-const WM = { data: null, loading: false, el: null, view: null, draft: null, dirty: 0, brush: "", sel: "", tip: null, viewKey: "" };
+import { epColor } from "./church.js";
+const WM = { data: null, loading: false, el: null, view: null, draft: null, dirty: 0, brush: "", sel: "", tip: null, viewKey: "", mode: "lands" };
+// шар карти: «lands» — землі, «church» — єпархії
+export function setMapMode(m) { WM.mode = m === "church" ? "church" : "lands"; }
+function eparchyOf(landId) { const i = S.eparchies.findIndex(e => (e.lands || []).includes(landId)); return i < 0 ? null : { e: S.eparchies[i], c: epColor(S.eparchies[i], i) }; }
 
 export function loadWorld() {
   if (!WM.data && !WM.loading) {
@@ -90,13 +94,13 @@ function paint() {
   const own = owners(), groups = work().groups || [];
   for (const p of svg.querySelector(".base").children) {
     const o = own[p.dataset.sid];
-    if (o) { p.setAttribute("class", "own"); p.style.fill = o.land.color || "#bbb"; }
+    if (o) { p.setAttribute("class", "own"); const ep = WM.mode === "church" && eparchyOf(o.land.id); p.style.fill = WM.mode === "church" ? (ep ? ep.c : "#d6d0c2") : (o.land.color || "#bbb"); }
     else { p.removeAttribute("class"); p.style.fill = ""; }
   }
   // утворення: обводка кольору утворення по зовнішньому краю (товстий штрих під повторною заливкою)
   let halo = "", refill = "", hatch = "", selg = "";
   for (const [sid, o] of Object.entries(own)) {
-    const g = o.land.group && groups.find(x => x.id === o.land.group);
+    const g = WM.mode === "lands" && o.land.group && groups.find(x => x.id === o.land.group);
     if (g) { halo += useOf(sid, "gh", `stroke:${g.color || "#c00"}`); refill += useOf(sid, "rf", `fill:${o.land.color || "#bbb"}`); }
     if (o.occ) hatch += useOf(sid, "oc");
     if (WM.sel && o.land.id === WM.sel) selg += useOf(sid, "sl");
@@ -112,7 +116,9 @@ function labels() {
   const own = owners(), acc = {};
   for (const [sid, o] of Object.entries(own)) {
     const r = WM.data.R[sid]; if (!r) continue;
-    const a = Math.max(1, r.a), k = acc[o.land.id] || (acc[o.land.id] = { l: o.land, x: 0, y: 0, a: 0, n: 0, big: 0, bx: 0, by: 0 });
+    let key = o.land.id, lab = o.land;
+    if (WM.mode === "church") { const ep = eparchyOf(o.land.id); if (!ep) continue; key = "ep_" + ep.e.id; lab = { id: key, short: ep.e.name, name: ep.e.name }; }
+    const a = Math.max(1, r.a), k = acc[key] || (acc[key] = { l: lab, x: 0, y: 0, a: 0, n: 0, big: 0, bx: 0, by: 0 });
     k.x += r.x * a; k.y += r.y * a; k.a += a; k.n++;
     if (a > k.big) { k.big = a; k.bx = r.x; k.by = r.y; }
   }
@@ -246,13 +252,15 @@ export function worldMapBlock(sel = "") {
   const gs = (W.groups || []).filter(g => W.list.some(l => l.group === g.id));
   const legend = `<div class="wleg">${gs.map(g => `<span><i class="lgh" style="border-color:${esc(g.color || "#c00")}"></i>${esc(g.name)}</span>`).join("")}
     <span><i class="lgo"></i>${esc(t("wm.occ"))}</span><span><i class="lgf"></i>${esc(t("wm.foreign"))}</span></div>`;
+  const legendCh = `<div class="wleg">${S.eparchies.map((e, i) => `<span><i style="background:${esc(epColor(e, i))}"></i>${esc(e.name)}</span>`).join("")}<span><i style="background:#d6d0c2"></i>${esc(t("wm.noEp"))}</span></div>`;
   return `<div class="wmwrap">
-    <div class="wbar"><button type="button" class="ghost sm" data-wz="in" aria-label="+">＋</button><button type="button" class="ghost sm" data-wz="out" aria-label="−">－</button><button type="button" class="ghost sm" data-wz="home" title="${esc(t("wm.home"))}" aria-label="${esc(t("wm.home"))}">⟲</button>
+    <div class="wbar"><span class="seg" role="group"><button type="button" class="sm${WM.mode === "lands" ? " on" : ""}" data-wmode="lands" aria-pressed="${WM.mode === "lands"}">🛡 ${esc(t("wm.mLands"))}</button><button type="button" class="sm${WM.mode === "church" ? " on" : ""}" data-wmode="church" aria-pressed="${WM.mode === "church"}">⛪ ${esc(t("wm.mChurch"))}</button></span>
+      <button type="button" class="ghost sm" data-wz="in" aria-label="+">＋</button><button type="button" class="ghost sm" data-wz="out" aria-label="−">－</button><button type="button" class="ghost sm" data-wz="home" title="${esc(t("wm.home"))}" aria-label="${esc(t("wm.home"))}">⟲</button>
       ${ed ? `<span class="grow"></span><label class="wbrush">${esc(t("wm.brush"))} <select data-wbrush>${brushOpts}</select></label>
         <button type="button" class="ghost sm" data-wview title="${esc(t("wm.saveViewHint"))}">📌 ${esc(t("wm.saveView"))}</button>
         <button type="button" class="ghost sm" data-wmdrop${WM.dirty ? "" : " hidden"}>${esc(t("wm.drop"))}</button>
         <button type="button" class="primary sm" data-wmsave${WM.dirty ? "" : " hidden"}>${esc(t("wm.saveChanges"))} (<b>${WM.dirty}</b>)</button>` : ""}</div>
-    <div class="mapbox wbox" data-wmap></div>${legend}
+    <div class="mapbox wbox" data-wmap></div>${WM.mode === "church" ? legendCh : legend}
     ${ed ? `<p class="hint">${esc(t("wm.editHint"))}</p>` : `<p class="hint">${esc(t("wm.viewHint"))}</p>`}</div>`;
 }
 export function mountWorldMap(root) {
@@ -267,6 +275,7 @@ export function mountWorldMap(root) {
     if (b.dataset.wz === "home") { WM.view = fitAspect(defaultView(), host); applyView(); }
     else zoomAt(b.dataset.wz === "in" ? 0.7 : 1 / 0.7);
   });
+  root.querySelectorAll("[data-wmode]").forEach(b => b.onclick = () => { WM.mode = b.dataset.wmode; changed(); });
   const br = root.querySelector("[data-wbrush]"); if (br) br.onchange = () => { WM.brush = br.value; };
   const sv = root.querySelector("[data-wmsave]"); if (sv) sv.onclick = async () => { const n = WM.dirty; if (await saveLands()) log("lands", t("wm.logSaved", { n })); };
   const dr = root.querySelector("[data-wmdrop]"); if (dr) dr.onclick = () => { WM.draft = null; WM.dirty = 0; paint(); syncBar(); };

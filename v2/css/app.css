@@ -532,9 +532,23 @@ button.danger.primary, .primary.danger { background: var(--red); border-color: v
 .chemb.none { display: grid; place-items: center; font-size: 3rem; border-radius: 50%; background: var(--surface2); color: #7a1f2b; }
 .chtx h2 { margin: 0 0 4px; } .dchips { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
 .tabs.sub a { font-size: .9rem; padding: 6px 12px; }
-.epgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
-.epcard { display: flex; gap: 12px; padding: 12px; border-radius: 12px; background: var(--surface2); border: 1px solid var(--line); }
-.epcard img, .epimg { width: 64px; height: 64px; object-fit: contain; flex: none; border-radius: 10px; }
+.epgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; align-items: start; }
+.eptile { border-radius: 12px; background: var(--surface2); border: 1px solid var(--line); border-top: 4px solid var(--ec, var(--line)); }
+.eptile > summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 12px; cursor: pointer; }
+.eptile > summary::-webkit-details-marker { display: none; }
+.eptile > summary img, .eptile .epimg { width: 52px; height: 52px; object-fit: contain; flex: none; border-radius: 10px; display: grid; place-items: center; background: var(--surface); font-size: 1.6rem; }
+.eptile .epmeta { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.eptile .epmeta b { font-size: 1.02rem; line-height: 1.25; }
+.eptile .chev { transition: transform .15s; color: var(--muted); }
+.eptile[open] .chev { transform: rotate(180deg); }
+.eptile .epbody { padding: 0 12px 12px; }
+.eplands { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+.epl { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 5px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--lc); font-size: .84rem; color: var(--ink); text-decoration: none; }
+.epl:hover { background: color-mix(in srgb, var(--lc) 14%, var(--surface)); }
+.epl .sym { margin: 0; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: var(--surface); }
+.seg button.on { background: var(--blue, #1f4fa3); color: #fff; }
 .epimg.none { display: grid; place-items: center; font-size: 2rem; background: var(--surface); }
 .epbody h3 { margin: 0 0 4px; font-size: 1.05rem; } .epbody p { margin: 4px 0; }
 .avbtn { width: 64px; height: 64px; border-radius: 12px; border: 1px dashed var(--line); background: var(--surface2); display: grid; place-items: center; font-size: 1.6rem; padding: 0; flex: none; }
@@ -673,3 +687,27 @@ label.chk { display: flex; align-items: center; gap: 8px; flex-direction: row; }
 .musc .ud-play { white-space: nowrap; }
 .filebtn { position: relative; cursor: pointer; display: inline-flex; align-items: center; }
 .filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+/* ---------- тижневий внесок земель ---------- */
+.levybar { display: block; text-align: center; padding: 8px 14px; background: #fff4d6; color: #5c4400; border-bottom: 1px solid #f0d58a; font-size: .92rem; text-decoration: none; position: relative; z-index: 3; }
+.levybar.late { background: #fde2e1; color: #7f1d1d; border-color: #f5b5b2; }
+.levy .lvtot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 10px; }
+.rchip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; background: var(--surface2); border: 1px solid var(--line); font-size: .84rem; }
+.lvtable { display: flex; flex-direction: column; gap: 6px; }
+.lvrow { display: grid; grid-template-columns: minmax(150px, 1.1fr) minmax(130px, 1fr) 2fr auto auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--surface2); border-left: 4px solid var(--lc); }
+.lvland { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .lvland small { width: 100%; }
+.lvres { display: flex; flex-wrap: wrap; gap: 4px; }
+.lvst { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.lvact { display: flex; gap: 4px; }
+.lvcfg, .lvarch { margin-top: 12px; } .lvcfg > summary, .lvarch > summary { cursor: pointer; }
+.lvgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.lvweek { margin: 6px 0; } .lvweek > summary { cursor: pointer; padding: 4px 0; }
+@media (max-width: 760px) { .lvrow { grid-template-columns: 1fr 1fr; } .lvres { grid-column: 1 / -1; } .lvgrid { grid-template-columns: 1fr 1fr; } }
+.wbook h3 { margin: 12px 0 6px; font-size: .98rem; }
+.wbl { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.wbl li { position: relative; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.wbl li::before { content: ""; position: absolute; left: -20px; top: 7px; width: 10px; height: 10px; border-radius: 50%; background: var(--line); border: 2px solid var(--surface); }
+.wbl li.now::before { background: #2e9b57; }
+.wbl .wbd { min-width: 190px; font-size: .84rem; color: var(--muted); }
+.wbl .grow { display: flex; flex-direction: column; gap: 1px; }
+@media (max-width: 640px) { .wbl .wbd { min-width: 0; width: 100%; } }
+.wbl .grow.wbres { flex-direction: row; flex-wrap: wrap; gap: 4px; }

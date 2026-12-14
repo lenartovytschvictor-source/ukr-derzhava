@@ -14,7 +14,7 @@ export const S = {
   chat: {}, chatCfg: {}, mutes: [], dms: [], reads: {},
   news: [], plan: null, botCfg: {}, tgLink: null, symbols: [], dues: [],
   eparchies: [], chdocs: [], protocols: [], lawyers: [], govvotes: [], fame: {},
-  landGroups: [], mapView: null, seatapps: [],
+  landGroups: [], mapView: null, seatapps: [], levyCfg: {}, levies: [], levyLoaded: false, service: {},
   myLink: null, myApp: null, err: "",
 };
 let renderCb = () => {};
@@ -39,6 +39,8 @@ export async function initStore() {
     changed();
   });
   B.watch("ud_seatapps", r => { S.seatapps = r; changed(); }, () => { S.seatapps = []; });
+  B.watchDoc("ud_config", "levy", d => { S.levyCfg = d || {}; changed(); }, () => {});
+  B.watch("ud_levies", r => { S.levies = r.sort((a, b) => String(b.id).localeCompare(String(a.id))); S.levyLoaded = true; changed(); }, () => { S.levyLoaded = true; });
   B.watchDoc("ud_config", "site", d => { S.site = d || {}; S.siteLoaded = true; changed(); });
   B.watchDoc("ud_history", "main", d => { S.history = d; changed(); });
   B.watch("ud_bills", r => { S.bills = r; changed(); }, e => fail(e));

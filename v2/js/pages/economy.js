@@ -4,6 +4,7 @@ import { S, B, me, player, pos, lands, isAdmin, isHetman, holds, GOV, ms, log, c
 import { t } from "../i18n.js";
 import { esc, avatar, run, modal, closeModal, confirmBox, toast, fmtDate } from "../ui.js";
 import { txt, empty } from "./common.js";
+import { levySection, mountLevy } from "./levy.js";
 
 export const canEcon = () => isAdmin() || isHetman() || holds("finance") || holds("pysar");
 const EF = { st: "open" };
@@ -40,6 +41,7 @@ function row(x, ed) {
 export function render() {
   const ed = canEcon(), m = me();
   let h = txt("ekonomika", "intro", t("ec.intro"), { cls: "lead" });
+  h += levySection();
   if (m && !ed) {
     const mine = myDues(m.id).filter(x => x.status === "open");
     if (mine.length) h += `<section class="card"><h2>💰 ${esc(t("ec.mine"))}</h2><div class="duelist">${mine.map(x => row(x, false)).join("")}</div></section>`;
@@ -66,6 +68,7 @@ export function render() {
 }
 
 export function mount(root) {
+  mountLevy(root);
   const st = root.querySelector("[data-dst]"); if (st) st.onchange = () => { EF.st = st.value; changed(); };
   const q = root.querySelector("[data-dq]");
   if (q) q.oninput = () => { const v = q.value.trim().toLowerCase(); let n = 0; root.querySelectorAll(".duerow[data-s]").forEach(r => { const ok = !v || r.dataset.s.includes(v); r.hidden = !ok; if (ok) n++; }); const e = root.querySelector("[data-dnone]"); if (e) e.hidden = n > 0; };

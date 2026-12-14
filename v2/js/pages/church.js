@@ -3,7 +3,8 @@ import { S, B, me, pos, player, lands, land, isAdmin, canChurch, canHolidays, lo
 import { EDIT } from "../app.js";
 import { t } from "../i18n.js";
 import { esc, avatar, run, modal, closeModal, confirmBox, toast } from "../ui.js";
-import { txt, empty, paras } from "./common.js";
+import { txt, empty, paras, symHtml } from "./common.js";
+import { setMapMode } from "./worldmap.js";
 import { pickImage, fmtDate } from "../ui.js";
 import { docDialog } from "../docimg.js";
 
@@ -79,16 +80,22 @@ export function render(parts = []) {
 }
 
 // ---------- єпархії ----------
+export const EP_COLORS = ["#2f6fb5", "#c0392b", "#7d5ba6", "#2e8b57", "#d68910", "#16a085", "#a04000", "#5d6d7e"];
+export const epColor = (e, i) => (e && e.color) || EP_COLORS[(i ?? S.eparchies.indexOf(e)) % EP_COLORS.length];
+// компактні плитки: герб, назва, єпископ, кількість; натискання розгортає землі й парафії
 function eparchies(ed) {
   const taken = new Set(S.eparchies.flatMap(e => e.lands || []));
   const free = lands().filter(l => !taken.has(l.id));
-  return `<section class="card"><h2>⛪ ${esc(t("chu.t.ep"))} <span class="badge">${S.eparchies.length}</span></h2>${S.eparchies.length ? `<div class="epgrid">${S.eparchies.map(e => {
-      const bp = player(e.bishop), pr = S.parishes.filter(x => (e.lands || []).includes(x.land));
-      return `<article class="epcard">${e.img ? `<img src="${esc(e.img)}" alt="">` : `<div class="epimg none" aria-hidden="true">⛪</div>`}<div class="epbody"><h3>${esc(e.name)}</h3>
-        ${bp ? `<p class="hint">🕯 ${esc(t("chu.bishop"))}: <a href="#/narod/gravets/${esc(bp.id)}">${esc(bp.name)}</a></p>` : ""}
-        <p>${(e.lands || []).map(id => `<span class="tag">${esc((land(id) || {}).short || (land(id) || {}).name || id)}</span>`).join(" ") || `<span class="hint">${esc(t("chu.noLands"))}</span>`}</p>
-        ${pr.length ? `<p class="hint">⛪ ${pr.map(x => esc(x.name)).join(", ")}</p>` : ""}
-        ${ed ? `<button type="button" class="ghost sm" data-epedit="${esc(e.id)}">✏️</button>` : ""}</div></article>`; }).join("")}</div>` : empty(t("chu.noEp"))}
+  const lname = l => (l.name || "").replace(/\s+земля$/i, "") || l.short || l.id;
+  return `<section class="card"><div class="row between"><h2>⛪ ${esc(t("chu.t.ep"))} <span class="badge">${S.eparchies.length}</span></h2><button type="button" class="sm ghost" data-epmap>🗺 ${esc(t("chu.epMap"))}</button></div>
+    ${S.eparchies.length ? `<div class="epgrid">${S.eparchies.map((e, i) => {
+      const bp = player(e.bishop), ls = (e.lands || []).map(land).filter(Boolean), pr = S.parishes.filter(x => (e.lands || []).includes(x.land));
+      return `<details class="eptile" style="--ec:${esc(epColor(e, i))}"><summary>${e.img ? `<img src="${esc(e.img)}" alt="">` : `<span class="epimg none" aria-hidden="true">⛪</span>`}
+          <span class="epmeta"><b>${esc(e.name)}</b>${bp ? `<small>🕯 ${esc(bp.name)}</small>` : ""}<small class="hint">${esc(t("chu.epLandsN", { n: ls.length }))}${pr.length ? " · " + esc(t("chu.epParN", { n: pr.length })) : ""}</small></span><span class="chev" aria-hidden="true">▾</span></summary>
+        <div class="epbody">${ls.length ? `<div class="eplands">${ls.map(l => `<a class="epl" href="#/derzhava/karta/${esc(l.id)}" style="--lc:${esc(l.color || "#ccc")}">${symHtml("land_" + l.id, "sm")}${esc(lname(l))}</a>`).join("")}</div>` : `<p class="hint">${esc(t("chu.noLands"))}</p>`}
+          ${bp ? `<p class="hint">🕯 ${esc(t("chu.bishop"))}: <a href="#/narod/gravets/${esc(bp.id)}">${esc(bp.name)}</a></p>` : ""}
+          ${pr.length ? `<p class="hint">⛪ ${pr.map(x => esc(x.name)).join(", ")}</p>` : ""}
+          ${ed ? `<div class="row end"><button type="button" class="ghost sm" data-epedit="${esc(e.id)}">✏️ ${esc(t("edit"))}</button></div>` : ""}</div></details>`; }).join("")}</div>` : empty(t("chu.noEp"))}
     ${free.length && S.eparchies.length ? `<p class="hint">${esc(t("chu.freeLands"))}: ${free.map(l => esc(l.short || l.name)).join(", ")}</p>` : ""}
     ${ed ? `<button type="button" class="sm" data-epnew>+ ${esc(t("chu.addEp"))}</button>` : ""}</section>`;
 }
@@ -97,7 +104,8 @@ function eparchyForm(x) {
   const taken = new Set(S.eparchies.filter(e => e.id !== x.id).flatMap(e => e.lands || []));
   const w = modal(isNew ? t("chu.addEp") : x.name, `<form class="form" data-epf>
     <div class="row"><button type="button" class="avbtn" data-epimg title="${esc(t("chu.epImg"))}">${x.img ? `<img src="${esc(x.img)}" alt="">` : "🖼"}</button><input type="hidden" name="img" value="${esc(x.img || "")}">
-      <label class="grow">${esc(t("chu.epName"))}<input name="name" required maxlength="80" value="${esc(x.name)}" placeholder="${esc(t("chu.epNamePh"))}"></label></div>
+      <label class="grow">${esc(t("chu.epName"))}<input name="name" required maxlength="80" value="${esc(x.name)}" placeholder="${esc(t("chu.epNamePh"))}"></label>
+      <label>${esc(t("chu.epColor"))}<input type="color" name="color" value="${esc(epColor(x, isNew ? S.eparchies.length : undefined))}"></label></div>
     <label>${esc(t("chu.bishop"))}<select name="bishop"><option value="">—</option>${S.players.filter(p => p.status === "cit").sort((a, b) => a.name.localeCompare(b.name, "uk")).map(p => `<option value="${esc(p.id)}"${x.bishop === p.id ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
     <fieldset class="lawpick"><legend>${esc(t("chu.epLands"))}</legend>${lands().map(l => `<label class="chk${taken.has(l.id) ? " dis" : ""}"><input type="checkbox" name="land" value="${esc(l.id)}"${(x.lands || []).includes(l.id) ? " checked" : ""}${taken.has(l.id) ? " disabled" : ""}> ${esc(l.name)}</label>`).join("")}</fieldset>
     <p class="hint">${esc(t("chu.epHint"))}</p>
@@ -108,7 +116,7 @@ function eparchyForm(x) {
   if (d) d.onclick = async () => { if (await confirmBox(t("chu.delEpQ", { x: x.name }), t("delete")) && await run(() => B.del("ud_eparchies", x.id), t("deleted"))) { log("church", `− ${x.name}`); closeModal(); } };
   f.onsubmit = async e => {
     e.preventDefault();
-    const v = { name: f.name.value.trim().slice(0, 80), img: f.img.value, bishop: f.bishop.value, lands: [...f.querySelectorAll("[name=land]:checked")].map(i => i.value), order: x.order ?? S.eparchies.length };
+    const v = { name: f.name.value.trim().slice(0, 80), img: f.img.value, color: f.color.value, bishop: f.bishop.value, lands: [...f.querySelectorAll("[name=land]:checked")].map(i => i.value), order: x.order ?? S.eparchies.length };
     if (await run(() => B.set("ud_eparchies", isNew ? B.newId("ud_eparchies") : x.id, v), t("saved"))) { log("church", `${isNew ? "+" : "✏️"} ${v.name}`); closeModal(); }
   };
 }
@@ -173,6 +181,7 @@ export function mount(root) {
   if (ce) ce.onclick = async () => { const v = await pickImage(240); if (v && await run(() => B.set("ud_church", "main", { emblem: v }, true), t("saved"))) log("church", t("chu.emblem")); };
   const cx = root.querySelector("[data-chembdel]");
   if (cx) cx.onclick = () => run(() => B.set("ud_church", "main", { emblem: "" }, true), t("saved"));
+  const em = root.querySelector("[data-epmap]"); if (em) em.onclick = () => { setMapMode("church"); location.hash = "#/derzhava/karta"; };
   const en = root.querySelector("[data-epnew]"); if (en) en.onclick = () => eparchyForm(null);
   root.querySelectorAll("[data-epedit]").forEach(b => b.onclick = () => eparchyForm(S.eparchies.find(x => x.id === b.dataset.epedit)));
   const dn = root.querySelector("[data-cdnew]");
