@@ -10,9 +10,11 @@ import * as army from "./army.js";
 import * as awards from "./awards.js";
 import * as church from "./church.js";
 import * as fame from "./fame.js";
+import * as parties from "./parties.js";
+import { wantedTags } from "./wanted.js";
 import { soldier, serviceDays, rankOf, nextRank } from "../store.js";
 
-const TABS = [["gromadyany", "🪪", "pp.tab.citizens"], ["viysko", "🎖", "pp.tab.army"], ["nagorody", "🏅", "pp.tab.awards"], ["tserkva", "⛪", "pp.tab.church"], ["slava", "🏛", "hf.tab"], ["istoriya", "📜", "pp.tab.history"]];
+const TABS = [["gromadyany", "🪪", "pp.tab.citizens"], ["partii", "🎗", "pt.tab"], ["viysko", "🎖", "pp.tab.army"], ["nagorody", "🏅", "pp.tab.awards"], ["tserkva", "⛪", "pp.tab.church"], ["slava", "🏛", "hf.tab"], ["istoriya", "📜", "pp.tab.history"]];
 let F = { st: "cit", land: "" };   // фільтри реєстру
 
 export function render(parts) {
@@ -24,6 +26,7 @@ export function render(parts) {
   else if (cur === "viysko") h += army.render(parts);
   else if (cur === "nagorody") h += awards.render(parts);
   else if (cur === "slava") h += fame.render(parts);
+  else if (cur === "partii") h += parties.render(parts);
   else h += church.render(parts);
   return h;
 }
@@ -73,7 +76,7 @@ function playerPage(id) {
   return `<p><a href="#/narod/gromadyany">← ${esc(t("pl.back"))}</a></p>
   <section class="card pprof">${avatar(p, "av xl")}<div>
     <h1>${esc(p.name)}</h1>
-    <p class="tags"><span class="tag st-${esc(p.status)}">${statusIcon(p.status)} ${esc(statusLabel(p.status))}</span>${L ? `<span class="tag" style="--lc:${esc(L.color)}">🗺 ${esc(L.name)}</span>` : ""}${p.since ? `<span class="tag">📅 ${esc(t("pl.since"))} ${esc(p.since)}</span>` : ""}</p>
+    <p class="tags"><span class="tag st-${esc(p.status)}">${statusIcon(p.status)} ${esc(statusLabel(p.status))}</span>${L ? `<span class="tag" style="--lc:${esc(L.color)}">🗺 ${esc(L.name)}</span>` : ""}${p.since ? `<span class="tag">📅 ${esc(t("pl.since"))} ${esc(p.since)}</span>` : ""}${parties.partyTag(p.id)}${wantedTags(p.id)}</p>
     ${ps.length ? `<p><b>${esc(t("pl.positions"))}:</b> ${esc(ps.map(x => x.title).join(" · "))}</p>` : ""}
     <p class="row">${pu ? `<a class="btn ghost sm" href="${esc(pu)}" target="_blank" rel="noopener">${esc(t("pl.gameProfile"))} ↗</a>` : ""}
       ${mine ? `<a class="btn ghost sm" href="#/profil">${esc(t("pl.myProfile"))}</a>` : ""}
@@ -290,6 +293,7 @@ export function mount(root, parts) {
   if (parts[0] === "nagorody") return awards.mount(root, parts);
   if (parts[0] === "tserkva") return church.mount(root, parts);
   if (parts[0] === "slava") return fame.mount(root, parts);
+  if (parts[0] === "partii") return parties.mount(root, parts);
   // реєстр: фільтри й пошук (пошук ховає картки без перемальовування, щоб не губився курсор)
   root.querySelectorAll("[data-fst]").forEach(b => b.onclick = () => { F.st = b.dataset.fst; rerender(); });
   const fl = root.querySelector("[data-fland]"); if (fl) fl.onchange = () => { F.land = fl.value; rerender(); };

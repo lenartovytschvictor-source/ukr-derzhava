@@ -6,9 +6,10 @@ import { esc, avatar, run, modal, closeModal, confirmBox, toast, fmtDate } from 
 import { tabs, txt, empty, paras, holderSel, bindHolders } from "./common.js";
 import { docDialog } from "../docimg.js";
 import { richHtml, hasMarks } from "../imgs.js";
+import * as wanted from "./wanted.js";
 import { courtExtra, caseLawyers, mountCourtExtra } from "./court2.js";
 
-const TABS = [["konstytutsiya", "📜", "lw.tab.const"], ["kodeksy", "📚", "lw.tab.codes"], ["zakony", "📑", "lw.tab.laws"], ["sud", "⚖️", "lw.tab.court"]];
+const TABS = [["konstytutsiya", "📜", "lw.tab.const"], ["kodeksy", "📚", "lw.tab.codes"], ["zakony", "📑", "lw.tab.laws"], ["sud", "⚖️", "lw.tab.court"], ["reiestr", "🚨", "wt.tab"]];
 export const DEFAULT_CODES = [["admin", "Адміністративний кодекс"], ["criminal", "Кримінальний кодекс"], ["military", "Військовий кодекс"]];
 const LST = { active: "🟢", amended: "🟡", repealed: "⚪" };
 const CST = { filed: "📨", accepted: "📂", hearing: "🔨", verdict: "⚖️", rejected: "❌", withdrawn: "↩️" };
@@ -37,6 +38,7 @@ export function render(parts) {
   if (cur === "konstytutsiya") h += constitution();
   else if (cur === "kodeksy") h += parts[1] ? codePage(parts[1]) : codesTab();
   else if (cur === "zakony") h += parts[1] ? lawPage(parts[1]) : lawsTab();
+  else if (cur === "reiestr") h += wanted.render(parts);
   else h += parts[1] ? casePage(parts[1]) : courtTab();
   return h;
 }
@@ -275,6 +277,8 @@ function casePage(id) {
       <fieldset class="lawpick"><legend>${esc(t("lw.cited"))}</legend>${laws.length ? laws.map(l => `<label class="chk"><input type="checkbox" name="law" value="${esc(l.id)}"> ${esc(lawNo(l))} «${esc(l.title)}»${code(l.code) ? ` <small class="hint">${esc(code(l.code).name)}</small>` : ""}</label>`).join("") : `<p class="hint">${esc(t("lw.noLaws"))}</p>`}</fieldset>
       <div class="row2"><label>${esc(t("ct.fine"))}<input name="fine" maxlength="80" placeholder="${esc(t("ct.finePh"))}"></label><label>${esc(t("ct.due"))}<input type="date" name="fineDue" min="${todayIso()}"></label></div>
       <label>${esc(t("lw.banUntil"))}<input type="date" name="ban" min="${todayIso()}"></label><p class="hint">${esc(t("lw.banHint"))}</p>
+      <div class="row2"><label>🚨 ${esc(t("wt.fromVerdict", { x: nm(c.defendant) }))}<select name="wcat"><option value="">—</option>${wanted.CATS.map(([k, i]) => `<option value="${k}">${i} ${esc(t("wt.cat." + k))}</option>`).join("")}</select></label>
+        ${S.parties.some(p => p.status === "active") ? `<label>⛔ ${esc(t("pt.banByCourt"))}<select name="pban"><option value="">—</option>${S.parties.filter(p => p.status === "active").map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}</select></label>` : ""}</div>
       <div class="row end"><button class="primary">${esc(t("lw.announce"))}</button></div></form></details>`;
   }
   // засідання
@@ -294,6 +298,7 @@ export function mount(root, parts) {
   if (cur === "konstytutsiya") return mountConst(root);
   if (cur === "kodeksy") return mountCodes(root, parts);
   if (cur === "zakony") return mountLaws(root, parts);
+  if (cur === "reiestr") return wanted.mount(root, parts);
   return mountCourt(root, parts);
 }
 function mountConst(root) {
@@ -394,7 +399,12 @@ function mountCourt(root, parts) {
     e.preventDefault();
     if (!(await confirmBox(t("lw.verdictQ"), t("lw.announce")))) return;
     const laws = [...vf.querySelectorAll("[name=law]:checked")].map(x => x.value);
-    upd({ status: "verdict", verdict: vf.verdict.value.slice(0, 10000), sentence: vf.sentence.value.trim().slice(0, 300), laws, banUntil: vf.ban.value || "", fine: vf.fine.value.trim().slice(0, 80), fineDue: vf.fineDue.value || "", decidedAt: B.now() }, t("lw.verdictDone"), t("lw.cst.verdict"));
+    const wcat = vf.wcat ? vf.wcat.value : "", pban = vf.pban ? vf.pban.value : "", sentence = vf.sentence.value.trim().slice(0, 300);
+    const ok = await upd({ status: "verdict", verdict: vf.verdict.value.slice(0, 10000), sentence, laws, banUntil: vf.ban.value || "", fine: vf.fine.value.trim().slice(0, 80), fineDue: vf.fineDue.value || "", decidedAt: B.now() }, t("lw.verdictDone"), t("lw.cst.verdict"));
+    if (!ok) return;
+    if (wcat) await wanted.fromVerdict(c, wcat, sentence);
+    if (pban) { const pp = S.parties.find(x => x.id === pban);
+      if (pp && await run(() => B.update("ud_parties", pban, { status: "banned", banCase: c.id, banNote: sentence, banAt: B.now() }), t("saved"))) log("party", `⛔ ${pp.name} — ${t("lw.caseNo", { n: c.no })}`); }
   };
   const pd = root.querySelector("[data-pardon]");
   if (pd) pd.onclick = async () => {
@@ -405,7 +415,7 @@ function mountCourt(root, parts) {
       e.preventDefault();
       const lid = B.newId("ud_laws");
       const v = { kind: "decree", no: nextNo("decree"), title: t("lw.pardonTitle", { x: who, n: c.no }), text: e.target.text.value.slice(0, 5000), code: "", status: "active", date: todayIso(), by: m.id, case: c.id, at: B.now() };
-      if (await run(() => B.batch([{ op: "set", c: "ud_laws", id: lid, v }, { op: "update", c: "ud_cases", id: c.id, v: { pardon: lid } }]), t("saved"))) { log("court", `🕊 ${v.title}`); closeModal(); }
+      if (await run(() => B.batch([{ op: "set", c: "ud_laws", id: lid, v }, { op: "update", c: "ud_cases", id: c.id, v: { pardon: lid } }, ...wanted.pardonOps(c.id)]), t("saved"))) { log("court", `🕊 ${v.title}`); closeModal(); }
     };
   };
   const dl = root.querySelector("[data-casedel]");

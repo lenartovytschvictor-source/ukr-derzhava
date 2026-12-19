@@ -15,6 +15,7 @@ export const S = {
   news: [], plan: null, botCfg: {}, tgLink: null, symbols: [], dues: [],
   eparchies: [], chdocs: [], protocols: [], lawyers: [], govvotes: [], fame: {},
   landGroups: [], mapView: null, seatapps: [], levyCfg: {}, levies: [], levyLoaded: false, service: {},
+  parties: [], partyreqs: [], wanted: [],
   myLink: null, myApp: null, err: "",
 };
 let renderCb = () => {};
@@ -77,6 +78,10 @@ export async function initStore() {
   // етап 6: чат
   B.watchDoc("ud_config", "chat", d => { S.chatCfg = d || {}; changed(); });
   B.watch("ud_mutes", r => { S.mutes = r; changed(); }, () => {});
+  // партії й реєстр розшукуваних
+  B.watch("ud_parties", r => { S.parties = r.sort((a, b) => (b.members || []).length - (a.members || []).length || String(a.name).localeCompare(String(b.name), "uk")); changed(); }, () => {});
+  B.watch("ud_partyreqs", r => { S.partyreqs = r; changed(); }, () => {});
+  B.watch("ud_wanted", r => { S.wanted = r.sort((a, b) => ms(b.at) - ms(a.at)); changed(); }, () => {});
   B.watchDoc("ud_counters", "cases", d => { S.caseCounter = d; changed(); });
   B.watchWhere("ud_cases", "closed", "==", false, r => { S.casesPub = r; changed(); }, e => fail(e));
   B.onAuth(u => { S.user = u; S.ready = true; userWatches(); changed(); });
@@ -217,6 +222,13 @@ export const canHolidays = kind => kind === "church" ? canChurch() : (isAdmin() 
 // Закон
 export const JUDGES = ["judge_1", "judge_2", "judge_3"];
 export const isJudge = () => JUDGES.some(holds);
+// партії: реєструють Гетьман, Генеральний Писар і Секретар внутрішніх справ; суд може заборонити
+export const canParties = () => isAdmin() || isHetman() || holds("pysar") || holds("interior");
+export const partyOf = pid => S.parties.find(p => p.status === "active" && (p.members || []).includes(pid)) || null;
+export const myParty = () => { const m = me(); return m ? S.parties.find(p => p.status !== "banned" && p.status !== "rejected" && (p.members || []).includes(m.id)) || null : null; };
+// реєстр розшукуваних: суд (через вирок) і ці посадовці вручну
+export const canWanted = () => canParties() || isJudge();
+export const wantedOf = pid => S.wanted.filter(w => w.who === pid && w.status === "active");
 export const courtStaff = () => isAdmin() || isJudge() || holds("prosecutor") || isHetman() || holds("interior");
 export const canCodes = () => isAdmin() || holds("pysar");          // кодекси, реєстр законів, Конституція
 export const canDecree = () => isAdmin() || isHetman();

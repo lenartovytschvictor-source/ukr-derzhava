@@ -1,7 +1,8 @@
 // 🏛 Палата Земель: Голова, Земська й Сотенна лави, законопроєкти, петиції, голосування.
 import { pickCode, nextNo, lawNo } from "./law.js";
-import { S, B, me, player, pos, lands, land, sym, seats, mySeat, isAdmin, isHetman, isCitizen, isChair, canChamber, canAppoint, landGroups, landGroup, landOccupied, isOsavul, CH, ms, log, changed } from "../store.js";
-import { EDIT, go } from "../app.js";
+import { S, B, me, player, pos, lands, land, sym, seats, mySeat, isAdmin, isHetman, isCitizen, isChair, canChamber, canAppoint, landGroups, landGroup, landOccupied, isOsavul, CH, ms, log, changed, partyOf } from "../store.js";
+import { partyTag } from "./parties.js";
+import { EDIT, go, render as rerender } from "../app.js";
 import { t } from "../i18n.js";
 import { esc, avatar, run, confirmBox, toast, fmtDate, modal, closeModal } from "../ui.js";
 import { txt, empty, paras, holderSel, bindHolders, symHtml } from "./common.js";
@@ -13,6 +14,7 @@ const ST = { signatures: "✍️", discussion: "💬", voting: "🗳", passed: "
 
 // ---------- живі дані відкритого законопроєкту ----------
 const CUR = { id: "", votes: [], ovotes: [], signs: [], cmts: [], un: [] };
+let HM = "land";   // розфарбування півкола: за землями або за фракціями
 function follow(id) {
   if (CUR.id === id) return;
   CUR.un.forEach(f => { try { f(); } catch (_) {} });
@@ -116,9 +118,10 @@ function hemicycle(zem, sot) {
   const sr = sp.length ? Math.max(7, Math.min(13, Math.min(...sp.map(p => p.step)) * 0.42)) : 0;
   const m = me(), uid = "hc";
   const dot = (p, q, r, big) => {
-    const L = land(p.land), col = (L && L.color) || "#9aa", pl = player(p.holder), vac = !pl;
+    const L = land(p.land), pl = player(p.holder), vac = !pl, pp = HM === "party" && pl && partyOf(pl.id);
+    const col = HM === "party" ? (pp ? pp.color || "#888" : vac ? "#d9d9d9" : "#9e9e9e") : (L && L.color) || "#9aa";
     const own = p.place ? sym("place_" + p.place) : sym("land_" + p.land), ls = sym("land_" + p.land);
-    const flag = (own && own.flag) || (ls && ls.flag) || "", coat = big && ((own && own.coat) || "");
+    const flag = HM === "party" ? "" : (own && own.flag) || (ls && ls.flag) || "", coat = HM === "party" ? "" : big && ((own && own.coat) || "");
     const occ = L && landOccupied(L), mine = m && p.holder === m.id;
     const x = q.x.toFixed(1), y = q.y.toFixed(1), box = (k) => `x="${(q.x - r * k).toFixed(1)}" y="${(q.y - r * k).toFixed(1)}" width="${(r * 2 * k).toFixed(1)}" height="${(r * 2 * k).toFixed(1)}"`;
     return `<g class="hs${vac ? " vac" : ""}${mine ? " me" : ""}" data-hseat="${esc(p.id)}" tabindex="0" role="button" aria-label="${esc(p.title)}: ${esc(pl ? pl.name : t("vacant"))}">
@@ -127,7 +130,7 @@ function hemicycle(zem, sot) {
       ${coat ? `<image href="${esc(coat)}" ${box(flag ? 0.66 : 0.78)} preserveAspectRatio="xMidYMid meet" class="hcoat"/>` : ""}
       ${occ ? `<circle cx="${x}" cy="${y}" r="${r.toFixed(1)}" fill="url(#${uid}h)" class="ho"/>` : ""}
       <circle cx="${x}" cy="${y}" r="${r.toFixed(1)}" class="hr"/>
-      <title>${esc(p.title)} — ${esc(pl ? pl.name : t("vacant"))}</title></g>`;
+      <title>${esc(p.title)} — ${esc(pl ? pl.name : t("vacant"))}${pp ? " · " + esc(pp.short || pp.name) : ""}</title></g>`;
   };
   const chair = pos("chair"), cp = chair && player(chair.holder);
   const W = RM + 26, mid = (zR1 + sR0) / 2;
@@ -148,6 +151,17 @@ function hemicycle(zem, sot) {
       <text class="hcap" x="0" y="20" text-anchor="middle">${esc(cp ? cp.name : t("vacant"))}</text>` : ""}
   </svg>`;
 }
+// перемикач «за землями / за фракціями» і легенда фракцій (показується, лише якщо є партії)
+function hmodeBar(all) {
+  if (!S.parties.some(p => p.status === "active")) { HM = "land"; return ""; }
+  let h = `<div class="chips hmode" role="group" aria-label="${esc(t("pt.colorBy"))}">${[["land", "🗺", "pt.byLand"], ["party", "🎗", "pt.byFaction"]].map(([k, i, l]) => `<button type="button" class="chip${HM === k ? " on" : ""}" data-hmode="${k}" aria-pressed="${HM === k}">${i} ${esc(t(l))}</button>`).join("")}</div>`;
+  if (HM === "party") {
+    const cnt = new Map(); let none = 0;
+    all.forEach(p => { const pl = player(p.holder); if (!pl) return; const pp = partyOf(pl.id); if (pp) cnt.set(pp, (cnt.get(pp) || 0) + 1); else none++; });
+    h += `<div class="hleg">${[...cnt.entries()].sort((a, b) => b[1] - a[1]).map(([pp, n]) => `<a class="tag ptag" href="#/narod/partii/${esc(pp.id)}" style="--pc:${esc(pp.color || "#888")}"><i aria-hidden="true"></i>${esc(pp.short || pp.name)} · ${n}</a>`).join("")}${none ? `<span class="tag ptag" style="--pc:#9e9e9e"><i aria-hidden="true"></i>${esc(t("pt.noFaction"))} · ${none}</span>` : ""}</div>`;
+  }
+  return h;
+}
 function overview() {
   const chair = pos("chair");
   const zem = seats().filter(p => p.chamber === "zemska"), sot = seats().filter(p => p.chamber === "sotenna");
@@ -158,7 +172,7 @@ function overview() {
   const forMe = myApps.filter(a => { const p = pos(a.pos); return p && canAppoint(p); });
   h += `<section class="card hcard"><div class="row between"><h2>${esc(t("ch.compo"))}</h2><span class="hint">${esc(t("ch.quorum", { n: quorumNeed(), of: occupied().length }))}</span></div>
     <div class="hfind"><input type="search" data-hfind placeholder="🔍 ${esc(t("hc.find"))}" aria-label="${esc(t("hc.find"))}" autocomplete="off"><div class="hres" data-hres hidden></div></div>
-    ${hemicycle(zem, sot)}
+    ${hmodeBar([...zem, ...sot, ...(chair ? [chair] : [])])}${hemicycle(zem, sot)}
     <div class="hstat"><span><b>${esc(t("ch.zemska"))}</b> ${zf}/${zem.length}</span><span><b>${esc(t("ch.sotenna"))}</b> ${sf}/${sot.length}</span><span class="hint">${esc(t("hc.tapHint"))}</span></div>
     ${forMe.length ? `<div class="card warn small">📨 ${esc(t("hc.appsWaiting", { n: forMe.length }))} ${forMe.slice(0, 6).map(a => `<button type="button" class="sm" data-hopen="${esc(a.pos)}">${esc((pos(a.pos) || {}).title || a.pos)}</button>`).join(" ")}</div>` : ""}
     ${vac.length ? (() => { const b = p => `<button type="button" class="linkish" data-hopen="${esc(p.id)}">${esc(shortOf(p))}</button>`;
@@ -273,6 +287,11 @@ function votingBlock(b, ov) {
   if (open && seat) h += `<div class="row vbtns">${["for", "against", "abstain"].map(k => `<button type="button" class="${mine && mine.v === k ? "primary" : ""}" data-vote="${k}" data-ov="${ov ? 1 : 0}">${esc(t("ch.v." + k))}</button>`).join("")}</div>${mine ? `<p class="hint">${esc(t("ch.youVoted"))}</p>` : ""}`;
   else if (open && S.user) h += `<p class="hint">${esc(t("ch.onlyMembers"))}</p>`;
   if (VV.length) h += `<details><summary class="hint">${esc(t("ch.whoVoted"))}</summary><ul class="vlist">${VV.map(v => `<li>${esc((player(v.id) || {}).name || "?")} — ${esc(t("ch.v." + v.v))}</li>`).join("")}</ul></details>`;
+  if (VV.length && S.parties.some(p => p.status === "active")) {
+    const g = new Map();
+    VV.forEach(v => { const pp = partyOf(v.id), k = pp ? pp.id : ""; if (!g.has(k)) g.set(k, { pp, for: 0, against: 0, abstain: 0 }); g.get(k)[v.v] = (g.get(k)[v.v] || 0) + 1; });
+    h += `<details><summary class="hint">${esc(t("pt.byFactionVotes"))}</summary><table class="ftab"><thead><tr><th>${esc(t("pt.faction"))}</th><th>${esc(t("ch.v.for"))}</th><th>${esc(t("ch.v.against"))}</th><th>${esc(t("ch.v.abstain"))}</th></tr></thead><tbody>${[...g.values()].sort((a, b) => (b.for + b.against + b.abstain) - (a.for + a.against + a.abstain)).map(r => `<tr><td>${r.pp ? `<span class="ptag" style="--pc:${esc(r.pp.color || "#888")}"><i aria-hidden="true"></i>${esc(r.pp.short || r.pp.name)}</span>` : esc(t("pt.noFaction"))}</td><td>${r.for}</td><td>${r.against}</td><td>${r.abstain}</td></tr>`).join("")}</tbody></table></details>`;
+  }
   return h + "</section>";
 }
 
@@ -286,6 +305,7 @@ function seatModal(id) {
   const mine = m && apps.find(a => a.pid === m.id);
   const canApply = !pl && m && isCitizen() && p.appointBy === "osavul" && p.place;
   let body = `<div class="seats one">${seatRow(p, true)}</div>`;
+  if (pl && partyTag(pl.id)) body += `<p class="tags">${partyTag(pl.id)}</p>`;
   if (L && landOccupied(L)) body += `<p class="hint">🔒 ${esc(t("hc.occHint"))}</p>`;
   if (!pl && p.appointBy === "election") body += `<p class="hint">🗳 ${esc(t("hc.byElection"))} <a href="#/derzhava/vybory" data-close>${esc(t("hc.toElections"))}</a></p>`;
   if (canApply) body += mine ? `<p class="tag ok">✅ ${esc(t("hc.applied"))}</p> <button type="button" class="ghost sm" data-appdel="${esc(mine.id)}">${esc(t("hc.cancelApp"))}</button>`
@@ -307,6 +327,7 @@ function seatModal(id) {
 }
 export function mount(root, parts) {
   bindHolders(root);
+  root.querySelectorAll("[data-hmode]").forEach(b => b.onclick = () => { HM = b.dataset.hmode; rerender(true); });
   // півколо: натискання / Enter на місці — спливна плитка
   root.querySelectorAll("[data-hseat]").forEach(g => {
     g.addEventListener("click", () => seatModal(g.dataset.hseat));
