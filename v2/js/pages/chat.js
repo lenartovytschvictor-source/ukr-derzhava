@@ -7,10 +7,11 @@ import { t, lang } from "../i18n.js";
 import { esc, avatar, run, modal, closeModal, confirmBox, toast } from "../ui.js";
 import { empty } from "./common.js";
 import { translate, trOn, setTrOn } from "../tr.js";
+import { upload, remove, imgTag, canChatImg, CHAT_DAYS } from "../imgs.js";
 
 const TABS = [["zagalnyi", "💬", "cht.general"], ["zemlia", "🗺", "cht.land"], ["uriad", "🏛", "cht.gov"], ["osobysti", "✉️", "cht.dm"]];
 const MAX = 1000;
-const V = { key: "", path: "", dm: false, modLand: "", drafts: {}, atBottom: true, scroll: 0, showOrig: new Set() };
+const V = { key: "", path: "", dm: false, modLand: "", drafts: {}, atBottom: true, scroll: 0, showOrig: new Set(), pend: null, busy: false };
 const dmId = (a, b) => [a, b].sort().join("__");
 const other = c => { const m = me(); return (c.members || []).find(x => x !== (m && m.id)) || ""; };
 const timeOf = x => { const d = new Date(ms(x.at) || Date.now()); const today = new Date().toDateString() === d.toDateString();
@@ -40,7 +41,7 @@ function msgsHtml(list) {
     h += `<div class="msg${cont ? " cont" : ""}${mine ? " mine" : ""}${mentionsMe(x.text) && !mine ? " hit" : ""}" data-mid="${esc(x.id)}">
       ${cont ? `<span class="avsp"></span>` : avatar(p || { name: "?" }, "av sm")}
       <div class="mb">${cont ? "" : `<div class="mh"><button type="button" class="mname" data-at="${esc(p ? p.name : "")}" title="${esc(t("cht.mention"))}">${esc(p ? p.name : "?")}</button><small class="hint">${esc(timeOf(x))}</small></div>`}
-        <div class="mt"${tr ? ` data-tr="${esc(x.id)}"` : ""}>${fmt(x.text)}</div>${!V.dm && V.showOrig.has(x.id) ? `<button type="button" class="linkbtn" data-retr="${esc(x.id)}">🌐 ${esc(t("cht.showTr"))}</button>` : ""}</div>
+        ${x.img && x.img.id ? `<div class="mimg">${imgTag(x.img.id, { w: x.img.w, h: x.img.h, cls: "chatimg", fit: 320 })}</div>` : ""}${x.text ? `<div class="mt"${tr ? ` data-tr="${esc(x.id)}"` : ""}>${fmt(x.text)}</div>` : ""}${!V.dm && V.showOrig.has(x.id) ? `<button type="button" class="linkbtn" data-retr="${esc(x.id)}">🌐 ${esc(t("cht.showTr"))}</button>` : ""}</div>
       <div class="macts">${mine || mod ? `<button type="button" class="ghost sm" data-mdel="${esc(x.id)}" aria-label="${esc(t("delete"))}">🗑</button>` : ""}${mod && !mine && p ? `<button type="button" class="ghost sm" data-mute="${esc(x.by)}" aria-label="${esc(t("cht.mute"))}">🔇</button>` : ""}</div></div>`;
     prev = x;
   }
@@ -89,7 +90,7 @@ export function render(parts) {
 function room(key, path, hint, extra, o = {}) {
   const m = me();
   if (V.key !== key) {
-    V.key = key; V.path = path; V.dm = !!o.dm; V.atBottom = true; V.scroll = 0; V.showOrig = new Set();
+    V.key = key; V.path = path; V.dm = !!o.dm; V.atBottom = true; V.scroll = 0; V.showOrig = new Set(); if (V.pend) { URL.revokeObjectURL(V.pend.url); V.pend = null; }
     if (o.dm) watchDm(key, path); else watchDm("", "");
   }
   const list = o.dm ? DM.list : S.chat[key];
@@ -99,8 +100,22 @@ function room(key, path, hint, extra, o = {}) {
     <div class="chead"><div class="grow">${o.dm ? `<b>✉️ ${esc(o.title)}</b> <small class="hint">🔒 ${esc(t("cht.dmPrivateShort"))}</small>` : `<small class="hint">${esc(hint)}</small>`}${extra ? " " + extra : ""}</div>
       ${o.dm ? "" : `<label class="fl trsw"><input type="checkbox" data-trsw${trOn() ? " checked" : ""}> 🌐 ${esc(t("cht.autoTr"))}</label>`}</div>
     <div class="msgs" id="msgs" aria-live="polite">${msgsHtml(list)}</div>
-    ${ro ? `<p class="roinfo">${esc(ro)}</p>` : `<form class="chatform" data-send${o.oid ? ` data-oid="${esc(o.oid)}"` : ""}><textarea name="text" rows="1" maxlength="${MAX}" placeholder="${esc(t("cht.ph"))}" aria-label="${esc(t("cht.ph"))}">${esc(V.drafts[key] || "")}</textarea><button class="primary" aria-label="${esc(t("ch.send"))}">➤</button></form>`}
+    ${ro ? `<p class="roinfo">${esc(ro)}</p>` : `${pendHtml()}<form class="chatform" data-send${o.oid ? ` data-oid="${esc(o.oid)}"` : ""}>${canChatImg() ? `<label class="btn ghost attach" title="${esc(t("im.attach", { n: CHAT_DAYS }))}" aria-label="${esc(t("im.attach", { n: CHAT_DAYS }))}">📎<input type="file" accept="image/*" hidden data-attach></label>` : ""}<textarea name="text" rows="1" maxlength="${MAX}" placeholder="${esc(t("cht.ph"))}" aria-label="${esc(t("cht.ph"))}">${esc(V.drafts[key] || "")}</textarea><button class="primary" aria-label="${esc(t("ch.send"))}">➤</button></form>`}
   </section>`;
+}
+
+// вибрана, але ще не надіслана картинка
+function pendHtml() {
+  if (!V.pend) return "";
+  return `<div class="chatpend"><img src="${V.pend.url}" alt=""><small class="hint grow">🖼 ${esc(t("im.willSend", { n: CHAT_DAYS }))}</small><button type="button" class="ghost sm" data-unpend aria-label="${esc(t("delete"))}">✕</button></div>`;
+}
+function setPend(file) {
+  if (V.pend) URL.revokeObjectURL(V.pend.url);
+  V.pend = file ? { file, url: URL.createObjectURL(file) } : null;
+  const box = document.querySelector(".chatbox"); if (!box) return;
+  const old = box.querySelector(".chatpend"); if (old) old.remove();
+  const f = box.querySelector("[data-send]");
+  if (V.pend && f) { f.insertAdjacentHTML("beforebegin", pendHtml()); box.querySelector("[data-unpend]").onclick = () => setPend(null); }
 }
 
 // особисті: окрема підписка на відкриту розмову
@@ -141,7 +156,7 @@ async function fillTranslations(root) {
   if (V.dm || !trOn()) return;
   const want = lang();
   for (const el of root.querySelectorAll("[data-tr]")) {
-    const id = el.dataset.tr, list = S.chat[V.key] || [], x = list.find(y => y.id === id); if (!x) continue;
+    const id = el.dataset.tr, list = S.chat[V.key] || [], x = list.find(y => y.id === id); if (!x || !x.text) continue;
     const r = await translate(x.text, want, id);
     if (!r || !el.isConnected || el.dataset.tr !== id) continue;
     el.innerHTML = fmt(r.text) + ` <button type="button" class="linkbtn trnote" data-orig="${esc(id)}">🌐 ${esc(t("cht.translated", { x: r.from.toUpperCase() }))}</button>`;
@@ -159,7 +174,10 @@ function bindMsgs(box) {
   box.querySelectorAll("[data-mdel]").forEach(b => b.onclick = async () => {
     const list = V.dm ? DM.list : S.chat[V.key], x = (list || []).find(y => y.id === b.dataset.mdel); if (!x) return;
     if (!(await confirmBox(t("cht.delQ"), t("delete")))) return;
-    if (await run(() => B.del(V.path, x.id), t("deleted")) && !V.dm && x.by !== (m && m.id)) log("chat", `🗑 ${(player(x.by) || {}).name}: ${String(x.text).slice(0, 80)}`);
+    if (await run(() => B.del(V.path, x.id), t("deleted"))) {
+      if (x.img && x.img.id) remove(x.img.id);
+      if (!V.dm && x.by !== (m && m.id)) log("chat", `🗑 ${(player(x.by) || {}).name}: ${String(x.text || "🖼").slice(0, 80)}`);
+    }
   });
   box.querySelectorAll("[data-mute]").forEach(b => b.onclick = () => muteForm(b.dataset.mute));
 }
@@ -192,28 +210,46 @@ export function mount(root) {
   const ml = root.querySelector("[data-modland]"); if (ml) ml.onchange = () => { V.modLand = ml.value; changed(); };
   const sw = root.querySelector("[data-trsw]"); if (sw) sw.onchange = () => { setTrOn(sw.checked); V.showOrig = new Set(); onUpdate(V.key); };
   const box = root.querySelector("#msgs");
-  if (box) { bindMsgs(box); box.scrollTop = box.scrollHeight; markRead(); fillTranslations(box); }
+  if (box) { bindMsgs(box); box.scrollTop = box.scrollHeight; markRead(); fillTranslations(box);
+    // картинка підвантажилась — якщо ми були внизу, лишаємось унизу
+    box.addEventListener("load", e => { if (e.target.tagName === "IMG" && box.scrollHeight - box.scrollTop - box.clientHeight < 400) box.scrollTop = box.scrollHeight; }, true); }
   const f = root.querySelector("[data-send]");
   if (!f) return;
   const ta = f.text;
+  const at = f.querySelector("[data-attach]");
+  if (at) at.onchange = () => { if (at.files[0]) setPend(at.files[0]); at.value = ""; ta.focus(); };
+  const up = root.querySelector("[data-unpend]"); if (up) up.onclick = () => setPend(null);
+  if (canChatImg()) {
+    ta.addEventListener("paste", e => { const fl = [...(e.clipboardData ? e.clipboardData.files : [])].find(x => /^image\//.test(x.type)); if (fl) { e.preventDefault(); setPend(fl); } });
+    const cb = root.querySelector(".chatbox");
+    if (cb) { cb.ondragover = e => { if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")) e.preventDefault(); };
+      cb.ondrop = e => { const fl = e.dataTransfer && [...e.dataTransfer.files].find(x => /^image\//.test(x.type)); if (fl) { e.preventDefault(); setPend(fl); } }; }
+  }
   const grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(160, ta.scrollHeight) + "px"; };
   ta.oninput = () => { V.drafts[V.key] = ta.value; grow(); }; grow();
   ta.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } };
   f.onsubmit = async e => {
     e.preventDefault();
-    const text = ta.value.trim().slice(0, MAX), m = me(); if (!text || !m) return;
+    const text = ta.value.trim().slice(0, MAX), m = me(), pend = V.pend; if ((!text && !pend) || !m || V.busy) return;
     const key = V.key, path = V.path;
+    let img = null;
+    if (pend) {
+      V.busy = true; toast(t("im.uploading"), "ok");
+      try { img = await upload(pend.file, "chat"); } catch (er) { V.busy = false; return toast(er.message || String(er), "err"); }
+      V.busy = false; setPend(null);
+    }
     ta.value = ""; V.drafts[key] = ""; grow();
     const msg = { by: m.id, text, at: B.now() };
+    if (img) msg.img = { id: img.id, w: img.w, h: img.h };
     let ok;
     if (V.dm) {
       const id = key.slice(3), members = id.split("__");
       ok = await run(() => B.batch([
-        { op: "set", c: "ud_dms", id, merge: true, v: { members, at: B.now(), last: { by: m.id, text: text.slice(0, 80), at: B.now() } } },
+        { op: "set", c: "ud_dms", id, merge: true, v: { members, at: B.now(), last: { by: m.id, text: (text || "🖼").slice(0, 80), at: B.now() } } },
         { op: "set", c: path, id: B.newId("ud_dms"), v: msg },
       ]));
     } else ok = await run(() => B.set(path, B.newId("ud_chat"), msg));
-    if (!ok) { ta.value = text; V.drafts[key] = text; grow(); }
+    if (!ok) { ta.value = text; V.drafts[key] = text; grow(); if (img) remove(img.id); }
     const bx = document.getElementById("msgs"); if (bx) bx.scrollTop = bx.scrollHeight;
   };
 }

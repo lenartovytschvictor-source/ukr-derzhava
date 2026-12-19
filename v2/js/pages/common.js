@@ -1,5 +1,6 @@
 // Спільне для сторінок: вкладки, заглушки майбутніх етапів, тексти, які можна правити на місці.
 import { S, B, canTexts, player, meetsRank, sym, log } from "../store.js";
+import { richHtml } from "../imgs.js";
 import { EDIT } from "../app.js";
 import { t } from "../i18n.js";
 import { esc, run, toast, pickImage } from "../ui.js";
@@ -15,10 +16,10 @@ export function soon(stage, what) {
 }
 
 // абзаци з простого тексту: порожній рядок — новий абзац, **жирний**
-export function paras(s) {
-  return String(s || "").split(/\n{2,}|\r\n\r\n/).map(p => p.trim()).filter(Boolean)
+const plainParas = s => String(s || "").split(/\n{2,}|\r\n\r\n/).map(p => p.trim()).filter(Boolean)
     .map(p => `<p>${esc(p).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>")}</p>`).join("");
-}
+// абзаци + картинки-мітки [img:…] (див. imgs.js)
+export function paras(s) { return richHtml(s, plainParas); }
 
 // текст, який адмін може змінити прямо на сторінці (зберігається в ud_texts/<сторінка>)
 export function txt(page, key, def, { tag = "div", cls = "" } = {}) {

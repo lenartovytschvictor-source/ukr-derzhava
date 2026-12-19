@@ -74,7 +74,7 @@ export function render(parts = []) {
   if (ed) h += `<details class="card"><summary><b>✏️ ${esc(t("chu.editTexts"))}</b></summary><form class="form" data-ctext>
     <div class="row2"><label>${esc(t("chu.title"))}<input name="title" maxlength="100" value="${esc(c.title || "")}" placeholder="${esc(t("chu.name"))}"></label><label>${esc(t("chu.note"))}<input name="note" maxlength="200" value="${esc(c.note || "")}"></label></div>
     <label>${esc(t("chu.about"))}<textarea name="about" rows="3" maxlength="3000">${esc(c.about || "")}</textarea></label>
-    <label>${esc(t("chu.statute"))}<textarea name="statute" rows="12" maxlength="50000">${esc(c.statute || "")}</textarea></label>
+    <label>${esc(t("chu.statute"))}<textarea data-imgs name="statute" rows="12" maxlength="50000">${esc(c.statute || "")}</textarea></label>
     <div class="row end"><button class="primary">${esc(t("save"))}</button></div></form></details>`;
   return h;
 }
@@ -126,7 +126,7 @@ function docs(kind, list) {
   const sorted = list.slice().sort((a, b) => (ms(b.at) || Date.now()) - (ms(a.at) || Date.now()));
   return `${can ? `<details class="card newbill"><summary><b>✍️ ${esc(t(kind === "msg" ? "chu.newMsg" : "chu.newDec"))}</b></summary><form class="form" data-cdnew="${kind}">
       <label>${esc(t("chu.dTitle"))}<input name="title" required maxlength="200" placeholder="${esc(t(kind === "msg" ? "chu.msgPh" : "chu.decPh"))}"></label>
-      <label>${esc(t("chu.dText"))}<textarea name="text" rows="8" maxlength="10000" required></textarea></label>
+      <label>${esc(t("chu.dText"))}<textarea data-imgs name="text" rows="8" maxlength="10000" required></textarea></label>
       <p class="hint">${esc(t("chu.dHint"))}</p><div class="row end"><button class="primary">${esc(t("chu.publish"))}</button></div></form></details>` : ""}
     ${sorted.length ? sorted.map(x => { const p = player(x.by);
       return `<article class="card chdoc"><p class="tags"><span class="tag">${kind === "msg" ? "✉️ " + esc(t("chu.msg")) : "📜 " + esc(t("chu.decN", { n: x.no || "?" }))}</span><span class="tag">📅 ${esc(fmtDate(x.at))}</span></p>

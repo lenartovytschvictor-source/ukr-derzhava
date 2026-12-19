@@ -5,6 +5,7 @@ import { t } from "../i18n.js";
 import { esc, avatar, run, modal, closeModal, confirmBox, toast, fmtDate } from "../ui.js";
 import { tabs, txt, empty, paras, holderSel, bindHolders } from "./common.js";
 import { docDialog } from "../docimg.js";
+import { richHtml, hasMarks } from "../imgs.js";
 import { courtExtra, caseLawyers, mountCourtExtra } from "./court2.js";
 
 const TABS = [["konstytutsiya", "📜", "lw.tab.const"], ["kodeksy", "📚", "lw.tab.codes"], ["zakony", "📑", "lw.tab.laws"], ["sud", "⚖️", "lw.tab.court"]];
@@ -56,6 +57,7 @@ function parseConst(text) {
       toc.push({ id, lvl: 2, text: long ? m[1] + " " + m[2].slice(0, 40) + "…" : ln });
       html += `<h3 id="${id}">${esc(head)}</h3>`; if (long) para.push(m[2]); return;
     }
+    if (hasMarks(ln)) { flush(); html += richHtml(ln, x => x.trim() ? `<p>${esc(x.trim())}</p>` : ""); return; }
     para.push(ln);
   });
   flush();
@@ -81,7 +83,7 @@ function constEditor(c) {
   const laws = S.laws.filter(l => l.kind === "law" && l.status !== "repealed").sort((a, b) => (b.no || 0) - (a.no || 0));
   return `<details class="card"${c ? "" : " open"}><summary><b>✏️ ${esc(t(c ? "lw.constEdit" : "lw.constNew"))}</b></summary>
     <form class="form" data-cform><p class="hint">${esc(t("lw.constFmt"))}</p>
-      <textarea name="text" rows="18" maxlength="200000">${esc(c ? c.text : "")}</textarea>
+      <textarea data-imgs name="text" rows="18" maxlength="200000">${esc(c ? c.text : "")}</textarea>
       <label>${esc(t("lw.basis"))}<select name="basis"><option value="">— ${esc(t(c ? "lw.basisNone" : "lw.basisFirst"))} —</option>${laws.map(l => `<option value="${esc(l.id)}">${esc(lawNo(l))} «${esc(l.title)}»</option>`).join("")}</select></label>
       <div class="row end"><button class="primary">${esc(t("save"))}</button></div></form></details>`;
 }
@@ -169,7 +171,7 @@ function lawPage(id) {
     <label>${esc(t("lw.code"))}<select name="code"><option value="">— ${esc(t("lw.noCode"))} —</option>${S.codes.map(x => `<option value="${esc(x.id)}"${l.code === x.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label></div>
     <label>${esc(t("lw.note"))}<input name="note" maxlength="300" value="${esc(l.note || "")}" placeholder="${esc(t("lw.notePh"))}"></label>
     <label>${esc(t("lw.title"))}<input name="title" required maxlength="150" value="${esc(l.title)}"></label>
-    <label>${esc(t("lw.text"))}<textarea name="text" rows="8" maxlength="30000">${esc(l.text || "")}</textarea></label>
+    <label>${esc(t("lw.text"))}<textarea data-imgs name="text" rows="8" maxlength="30000">${esc(l.text || "")}</textarea></label>
     <div class="row"><button class="primary">${esc(t("save"))}</button><span class="grow"></span>${isAdmin() ? `<button type="button" class="ghost danger sm" data-ldel>${esc(t("delete"))}</button>` : ""}</div></form></section>`;
   return h;
 }
@@ -178,7 +180,7 @@ function lawForm(kind) {
     <label>${esc(t("lw.title"))}<input name="title" required maxlength="150"></label>
     <div class="row2"><label>${esc(t("lw.date"))}<input type="date" name="date" value="${todayIso()}"></label>
     ${kind === "law" ? `<label>${esc(t("lw.code"))}<select name="code"><option value="">— ${esc(t("lw.noCode"))} —</option>${S.codes.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select></label>` : "<span></span>"}</div>
-    <label>${esc(t("lw.text"))}<textarea name="text" rows="10" maxlength="30000" required></textarea></label>
+    <label>${esc(t("lw.text"))}<textarea data-imgs name="text" rows="10" maxlength="30000" required></textarea></label>
     ${kind === "law" ? `<p class="hint">${esc(t("lw.addLawHint"))}</p>` : ""}
     <div class="row end"><button type="button" class="ghost" data-close>${esc(t("cancel"))}</button><button class="primary">${esc(t(kind === "decree" ? "lw.sign" : "save"))}</button></div></form>`, { wide: true });
   w.querySelector("[data-lnew]").onsubmit = async e => {
@@ -209,7 +211,7 @@ function courtTab() {
     <form class="form" data-fcase><p class="hint">${esc(t("lw.fileHint"))}</p>
       <label>${esc(t("lw.defendant"))}<select name="def" required><option value="">—</option>${S.players.filter(p => p.id !== m.id).sort((a, b) => a.name.localeCompare(b.name, "uk")).map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}</select></label>
       <label>${esc(t("lw.caseTitle"))}<input name="title" required maxlength="150" placeholder="${esc(t("lw.caseTitlePh"))}"></label>
-      <label>${esc(t("lw.claim"))}<textarea name="text" rows="6" maxlength="10000" required placeholder="${esc(t("lw.claimPh"))}"></textarea></label>
+      <label>${esc(t("lw.claim"))}<textarea data-imgs name="text" rows="6" maxlength="10000" required placeholder="${esc(t("lw.claimPh"))}"></textarea></label>
       <label class="chk"><input type="checkbox" name="closed"> 🔒 ${esc(t("lw.closedCase"))}</label>
       ${holds("prosecutor") ? `<label class="chk"><input type="checkbox" name="state"> 🏛 ${esc(t("lw.forState"))}</label>` : ""}
       <div class="row end"><button class="primary">${esc(t("lw.submit"))}</button></div></form></details>`;
@@ -268,7 +270,7 @@ function casePage(id) {
   if ((iJudge || isAdmin()) && c.status === "hearing") {
     const laws = S.laws.filter(l => l.status !== "repealed").sort((a, b) => (a.kind > b.kind ? 1 : -1) || (a.no || 0) - (b.no || 0));
     h += `<details class="card newbill"><summary><b>⚖️ ${esc(t("lw.giveVerdict"))}</b></summary><form class="form" data-verdict>
-      <label>${esc(t("lw.verdictText"))}<textarea name="verdict" rows="6" maxlength="10000" required></textarea></label>
+      <label>${esc(t("lw.verdictText"))}<textarea data-imgs name="verdict" rows="6" maxlength="10000" required></textarea></label>
       <label>${esc(t("lw.sentence"))}<input name="sentence" maxlength="300" placeholder="${esc(t("lw.sentencePh"))}"></label>
       <fieldset class="lawpick"><legend>${esc(t("lw.cited"))}</legend>${laws.length ? laws.map(l => `<label class="chk"><input type="checkbox" name="law" value="${esc(l.id)}"> ${esc(lawNo(l))} «${esc(l.title)}»${code(l.code) ? ` <small class="hint">${esc(code(l.code).name)}</small>` : ""}</label>`).join("") : `<p class="hint">${esc(t("lw.noLaws"))}</p>`}</fieldset>
       <div class="row2"><label>${esc(t("ct.fine"))}<input name="fine" maxlength="80" placeholder="${esc(t("ct.finePh"))}"></label><label>${esc(t("ct.due"))}<input type="date" name="fineDue" min="${todayIso()}"></label></div>
@@ -397,7 +399,7 @@ function mountCourt(root, parts) {
   const pd = root.querySelector("[data-pardon]");
   if (pd) pd.onclick = async () => {
     const who = nm(c.defendant);
-    const w = modal(t("lw.pardon"), `<form class="form" data-pf><p>${esc(t("lw.pardonHint", { x: who }))}</p><label>${esc(t("lw.text"))}<textarea name="text" rows="5" maxlength="5000">${esc(t("lw.pardonText", { x: who, n: c.no }))}</textarea></label>
+    const w = modal(t("lw.pardon"), `<form class="form" data-pf><p>${esc(t("lw.pardonHint", { x: who }))}</p><label>${esc(t("lw.text"))}<textarea data-imgs name="text" rows="5" maxlength="5000">${esc(t("lw.pardonText", { x: who, n: c.no }))}</textarea></label>
       <div class="row end"><button type="button" class="ghost" data-close>${esc(t("cancel"))}</button><button class="primary">🕊 ${esc(t("lw.pardon"))}</button></div></form>`);
     w.querySelector("[data-pf]").onsubmit = async e => {
       e.preventDefault();

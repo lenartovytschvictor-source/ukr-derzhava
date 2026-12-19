@@ -13,6 +13,7 @@ import * as chat from "./pages/chat.js";
 import * as profile from "./pages/profile.js";
 import * as admin from "./pages/admin.js";
 import { levyBar, levyAuto } from "./pages/levy.js";
+import { initImgs } from "./imgs.js";
 
 const PAGES = { "": home, derzhava: state, zakon: law, narod: people, chat, profil: profile, admin, novyny: news };
 const NAV = [
@@ -119,6 +120,7 @@ document.addEventListener("change", e => {
 window.addEventListener("hashchange", () => { const prev = R.page + "/" + R.parts.join("/"); parseRoute(); render(true); if (prev.split("/")[0] !== R.page) window.scrollTo(0, 0); });
 
 (async function boot() {
+  initImgs();
   parseRoute();
   render();
   try {

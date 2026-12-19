@@ -212,7 +212,7 @@ function newBillBlock() {
       ${full ? `<label>${esc(t("ch.kind"))}<select name="kind"><option value="law">${esc(t("ch.kind.law"))}</option><option value="call">${esc(t("ch.kind.call"))}</option></select></label>
       <label data-target hidden>${esc(t("ch.target"))}<select name="target">${targets.map(p => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join("")}</select></label>` : ""}
       <label>${esc(t("ch.title"))}<input name="title" required maxlength="150"></label>
-      <label>${esc(t("ch.text"))}<textarea name="text" rows="8" maxlength="20000" required></textarea></label>
+      <label>${esc(t("ch.text"))}<textarea data-imgs name="text" rows="8" maxlength="20000" required></textarea></label>
       <div data-fxwrap class="fxwrap">${fxSelect()}</div>
       <button class="primary">${esc(t("ch.submit"))}</button></form></details>`;
 }

@@ -78,7 +78,7 @@ function treatyForm(tr) {
     <div class="row2"><label>${esc(t("dp.signedOn"))}<input type="date" name="signed" value="${esc(tr.signed || "")}"></label>
     <label>${esc(t("dp.validUntil"))}<input type="date" name="until" value="${esc(tr.until || "")}"></label></div>
     <label>${esc(t("dp.untilNote"))}<input name="untilNote" maxlength="80" value="${esc(tr.untilNote || "")}" placeholder="${esc(t("dp.untilNotePh"))}"></label>
-    <label>${esc(t("dp.text"))}<textarea name="text" rows="10" maxlength="30000">${esc(tr.text || "")}</textarea></label>
+    <label>${esc(t("dp.text"))}<textarea data-imgs name="text" rows="10" maxlength="30000">${esc(tr.text || "")}</textarea></label>
     <div class="row end">${isNew ? "" : `<button type="button" class="ghost danger" data-tdel>${esc(t("delete"))}</button>`}<span class="grow"></span><button type="button" class="ghost" data-close>${esc(t("cancel"))}</button><button class="primary">${esc(t("save"))}</button></div></form>`, { wide: true });
   const d = w.querySelector("[data-tdel]");
   if (d) d.onclick = async () => { if (await confirmBox(t("dp.delTreatyQ"), t("delete")) && await run(() => B.del("ud_treaties", tr.id), t("deleted"))) { log("diplo", `− ${tr.title}`); closeModal(); } };

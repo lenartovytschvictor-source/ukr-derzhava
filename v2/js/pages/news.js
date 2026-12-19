@@ -41,7 +41,7 @@ export function newsForm(n) {
   let img = n.img || "";
   const w = modal(isNew ? t("nw.new") : n.title, `<form class="form" data-nf>
     <label>${esc(t("nw.head"))}<input name="title" required maxlength="140" value="${esc(n.title)}"></label>
-    <label>${esc(t("nw.text"))}<textarea name="text" rows="10" maxlength="10000" required>${esc(n.text)}</textarea></label>
+    <label>${esc(t("nw.text"))}<textarea data-imgs name="text" rows="10" maxlength="10000" required>${esc(n.text)}</textarea></label>
     <div class="row"><span class="nprev">${img ? `<img src="${esc(img)}" alt="">` : ""}</span><button type="button" class="ghost sm" data-nimg>🖼 ${esc(t("nw.img"))}</button>${img ? `<button type="button" class="ghost sm" data-nimgx>${esc(t("nw.imgRemove"))}</button>` : ""}
       <label class="chk"><input type="checkbox" name="pinned"${n.pinned ? " checked" : ""}> 📌 ${esc(t("nw.pin"))}</label></div>
     <p class="hint">${esc(t("nw.tgHint"))}</p>
