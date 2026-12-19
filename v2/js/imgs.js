@@ -14,7 +14,16 @@ const ALIGNS = ["center", "full", "left", "right"];
 
 // ---------- стиснення ----------
 const WEBP = (() => { try { return document.createElement("canvas").toDataURL("image/webp").startsWith("data:image/webp"); } catch (_) { return false; } })();
-const loadImg = file => new Promise((res, rej) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => { URL.revokeObjectURL(u); res(im); }; im.onerror = () => { URL.revokeObjectURL(u); rej(new Error("bad image")); }; im.src = u; });
+// картинку повністю розкодовуємо ДО того, як відпустити посилання на файл (інакше браузер іноді малює порожнечу)
+async function loadImg(file) {
+  if (window.createImageBitmap) { try { const bm = await createImageBitmap(file); return { src: bm, w: bm.width, h: bm.height }; } catch (_) {} }
+  const u = URL.createObjectURL(file), im = new Image();
+  try {
+    await new Promise((res, rej) => { im.onload = res; im.onerror = () => rej(new Error(t("im.notImage"))); im.src = u; });
+    if (im.decode) await im.decode().catch(() => {});
+    return { src: im, w: im.naturalWidth, h: im.naturalHeight, url: u };
+  } catch (e) { URL.revokeObjectURL(u); throw e; }
+}
 function encode(cv, q) {
   let s = cv.toDataURL("image/webp", q);
   if (!s.startsWith("data:image/webp")) s = cv.toDataURL("image/jpeg", q);   // старий Safari не вміє WebP
@@ -24,12 +33,16 @@ export async function compress(file, max = 1600) {
   if (!file || !/^image\//.test(file.type)) throw new Error(t("im.notImage"));
   if (file.size > MAXFILE) throw new Error(t("im.tooBig"));
   const im = await loadImg(file);
+  try { return draw(im, file, max); } finally { if (im.url) URL.revokeObjectURL(im.url); if (im.src.close) im.src.close(); }
+}
+function draw(im, file, max) {
   let side = max, q = .85;
   for (let k = 0; k < 8; k++) {
-    const s = Math.min(1, side / Math.max(im.naturalWidth, im.naturalHeight));
-    const w = Math.max(1, Math.round(im.naturalWidth * s)), h = Math.max(1, Math.round(im.naturalHeight * s));
+    const s = Math.min(1, side / Math.max(im.w, im.h));
+    const w = Math.max(1, Math.round(im.w * s)), h = Math.max(1, Math.round(im.h * s));
     const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
-    const c = cv.getContext("2d"); c.fillStyle = "#fff"; if (!WEBP || !/png|webp|gif/.test(file.type)) c.fillRect(0, 0, w, h);   // JPEG не має прозорості c.drawImage(im, 0, 0, w, h);
+    const c = cv.getContext("2d"); c.fillStyle = "#fff"; if (!WEBP || !/png|webp|gif/.test(file.type)) c.fillRect(0, 0, w, h);   // JPEG не має прозорості
+    c.drawImage(im.src, 0, 0, w, h);
     const r = encode(cv, q);
     if (r.d.length <= MAXB64) return { ...r, w, h };
     if (q > .6) q -= .1; else side = Math.round(side * .8);

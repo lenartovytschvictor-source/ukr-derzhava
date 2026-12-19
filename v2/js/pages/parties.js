@@ -76,7 +76,7 @@ function form(p) {
     <label>${esc(t("pt.name"))}<input name="name" required maxlength="80" value="${esc(p.name)}"></label>
     <div class="row2"><label>${esc(t("pt.short"))}<input name="short" maxlength="20" value="${esc(p.short || "")}" placeholder="${esc(t("pt.shortPh"))}"></label>
       <label>${esc(t("pt.color"))}<input type="color" name="color" value="${esc(p.color || "#888888")}"></label></div>
-    <div class="row"><span data-embv>${emb ? imgTag(emb, { cls: "thumb" }) : ""}</span><label class="btn ghost sm">🖼 ${esc(t("pt.emblem"))}<input type="file" accept="image/*" hidden data-embf></label>${emb ? `<button type="button" class="ghost sm" data-embx>✕</button>` : ""}</div>
+    <div class="row embrow"><span class="embprev" data-embv>${emb ? imgTag(emb, { cls: "thumb" }) : ""}</span><label class="btn ghost sm">🖼 ${esc(t("pt.emblem"))}<input type="file" accept="image/*" hidden data-embf></label>${emb ? `<button type="button" class="ghost sm" data-embx>✕</button>` : ""}</div>
     <label>${esc(t("pt.program"))}<textarea data-imgs name="program" rows="10" maxlength="20000">${esc(p.program || "")}</textarea></label>
     <div class="row end"><button type="button" class="ghost" data-close>${esc(t("cancel"))}</button><button class="primary">${esc(isNew ? t("pt.submit") : t("save"))}</button></div></form>`, { wide: true });
   const f = w.querySelector("[data-pform]"), ef = w.querySelector("[data-embf]");
