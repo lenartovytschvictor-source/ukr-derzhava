@@ -780,3 +780,6 @@ img.udimg.thumb { max-width: 96px; max-height: 96px; object-fit: contain; }
 .embprev img.udimg.thumb { width: 72px; height: 72px; border-radius: 10px; border: 1px solid var(--line); background: #fff; }
 .embprev:empty { display: none; }
 .embrow { align-items: center; }
+.admparty { border: 1px dashed var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; }
+.admparty legend { padding: 0 6px; font-size: .9rem; color: var(--muted); }
+.mpick { max-height: 220px; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 2px 10px; border: 1px solid var(--line); border-radius: 10px; padding: 8px; }

@@ -31,7 +31,10 @@ export function render(parts) {
     return `<a class="pcard" href="#/narod/partii/${esc(p.id)}" style="--pc:${esc(p.color || "#888")}">${emblem(p)}<span class="grow"><b>${esc(p.name)}</b>${p.short ? ` <small class="hint">(${esc(p.short)})</small>` : ""}
       <small class="hint">${L ? esc(t("pt.leaderX", { x: L.name })) + " · " : ""}${esc(t("pt.membersN", { n: (p.members || []).length }))}${n ? " · 🏛 " + esc(t("pt.seatsN", { n })) : ""}</small></span>${p.status === "pending" ? `<span class="tag">⏳ ${esc(t("pt.st.pending"))}</span>` : p.status === "banned" ? `<span class="tag warn">⛔ ${esc(t("pt.st.banned"))}</span>` : ""}</a>`; };
   let h = `<p class="lead">${esc(t("pt.intro"))}</p>`;
-  if (m && m.status !== "exiled" && !mine) h += `<p><button type="button" class="primary" data-pnew>🎗 ${esc(t("pt.found"))}</button></p>`;
+  const bt = [];
+  if (m && m.status !== "exiled" && !mine) bt.push(`<button type="button" class="primary" data-pnew>🎗 ${esc(t("pt.found"))}</button>`);
+  if (isAdmin()) bt.push(`<button type="button" class="ghost" data-padmnew>🛠 ${esc(t("pt.adminNew"))}</button>`);
+  if (bt.length) h += `<p class="row">${bt.join("")}</p>`;
   if (pend.length) h += `<section class="card"><h2>⏳ ${esc(t("pt.pending"))}</h2><div class="plist">${pend.map(card).join("")}</div></section>`;
   h += `<section class="card"><h2>🎗 ${esc(t("pt.list"))}</h2>${act.length ? `<div class="plist">${act.map(card).join("")}</div>` : empty(t("pt.none"))}</section>`;
   if (banned.length) h += `<details class="card"><summary><b>⛔ ${esc(t("pt.banned"))}</b> (${banned.length})</summary><div class="plist">${banned.map(card).join("")}</div></details>`;
@@ -58,7 +61,8 @@ function page(id) {
       ${inP && !lead ? `<button type="button" class="ghost sm danger" data-pleave>${esc(t("pt.leave"))}</button>` : ""}
       ${lead && p.status !== "banned" ? `<button type="button" class="ghost sm danger" data-pdissolve>${esc(t("pt.dissolve"))}</button>` : ""}
       ${off && p.status === "pending" ? `<button type="button" class="primary sm" data-papprove>✓ ${esc(t("pt.approve"))}</button><button type="button" class="ghost sm danger" data-preject>✕ ${esc(t("pt.reject"))}</button>` : ""}
-      ${isAdmin() && p.status === "banned" ? `<button type="button" class="ghost sm" data-punban>${esc(t("pt.unban"))}</button>` : ""}</div></section>`;
+      ${isAdmin() && p.status === "banned" ? `<button type="button" class="ghost sm" data-punban>${esc(t("pt.unban"))}</button>` : ""}
+      ${isAdmin() ? `<button type="button" class="ghost sm" data-padmedit>🛠 ${esc(t("pt.adminEdit"))}</button>` : ""}</div></section>`;
   h += `<section class="card"><h2>📜 ${esc(t("pt.program"))}</h2>${p.program ? `<div class="billtext">${paras(p.program)}</div>` : empty(t("pt.noProgram"))}</section>`;
   if (lead && reqs.length) h += `<section class="card"><h2>📨 ${esc(t("pt.reqs"))} <span class="badge">${reqs.length}</span></h2>${reqs.map(r => { const c = player(r.pid);
     return `<div class="row between preq"><span>${c ? avatar(c, "av sm") : ""} <b>${esc(c ? c.name : r.pid)}</b>${r.note ? ` <small class="hint">— ${esc(r.note)}</small>` : ""}</span><span class="row"><button type="button" class="primary sm" data-pok="${esc(r.id)}">${esc(t("pt.accept"))}</button><button type="button" class="ghost sm" data-pno="${esc(r.id)}">${esc(t("pt.decline"))}</button></span></div>`; }).join("")}</section>`;
@@ -68,17 +72,19 @@ function page(id) {
 }
 
 // ---------- форма ----------
-function form(p) {
+function form(p, adm = false) {
   const isNew = !p; p = p || { name: "", short: "", color: COLORS[S.parties.length % COLORS.length], program: "", emblem: "" };
   let emb = p.emblem || "";
-  const w = modal(isNew ? t("pt.found") : t("pt.edit"), `<form class="form" data-pform>
-    ${isNew ? `<p class="hint">${esc(t("pt.foundHint"))}</p>` : ""}
+  const w = modal(isNew ? t(adm ? "pt.adminNew" : "pt.found") : t("pt.edit"), `<form class="form" data-pform>
+    ${isNew && !adm ? `<p class="hint">${esc(t("pt.foundHint"))}</p>` : ""}
     <label>${esc(t("pt.name"))}<input name="name" required maxlength="80" value="${esc(p.name)}"></label>
     <div class="row2"><label>${esc(t("pt.short"))}<input name="short" maxlength="20" value="${esc(p.short || "")}" placeholder="${esc(t("pt.shortPh"))}"></label>
       <label>${esc(t("pt.color"))}<input type="color" name="color" value="${esc(p.color || "#888888")}"></label></div>
     <div class="row embrow"><span class="embprev" data-embv>${emb ? imgTag(emb, { cls: "thumb" }) : ""}</span><label class="btn ghost sm">🖼 ${esc(t("pt.emblem"))}<input type="file" accept="image/*" hidden data-embf></label>${emb ? `<button type="button" class="ghost sm" data-embx>✕</button>` : ""}</div>
+    ${adm ? adminFields(p) : ""}
     <label>${esc(t("pt.program"))}<textarea data-imgs name="program" rows="10" maxlength="20000">${esc(p.program || "")}</textarea></label>
-    <div class="row end"><button type="button" class="ghost" data-close>${esc(t("cancel"))}</button><button class="primary">${esc(isNew ? t("pt.submit") : t("save"))}</button></div></form>`, { wide: true });
+    <div class="row end"><button type="button" class="ghost" data-close>${esc(t("cancel"))}</button><button class="primary">${esc(isNew && !adm ? t("pt.submit") : t("save"))}</button></div></form>`, { wide: true });
+  if (adm) bindAdminFields(w);
   const f = w.querySelector("[data-pform]"), ef = w.querySelector("[data-embf]");
   ef.onchange = async () => { if (!ef.files[0]) return; try { toast(t("im.uploading"), "ok"); const r = await upload(ef.files[0], "doc"); emb = r.id; w.querySelector("[data-embv]").innerHTML = imgTag(emb, { cls: "thumb" }); } catch (e) { toast(e.message || String(e), "err"); } ef.value = ""; };
   const ex = w.querySelector("[data-embx]"); if (ex) ex.onclick = () => { emb = ""; w.querySelector("[data-embv]").innerHTML = ""; ex.remove(); };
@@ -86,6 +92,7 @@ function form(p) {
     e.preventDefault(); const m = me(); if (!m) return;
     const v = { name: f.name.value.trim().slice(0, 80), short: f.short.value.trim().slice(0, 20), color: f.color.value, emblem: emb, program: f.program.value.slice(0, 20000) };
     if (!v.name) return;
+    if (adm) return adminSave(p, isNew, v, f);
     if (isNew) {
       if (myParty()) return toast(t("pt.already"), "err");
       const id = B.newId("ud_parties");
@@ -94,8 +101,50 @@ function form(p) {
   };
 }
 
+// ---------- адмін: створює партію одразу зареєстрованою, призначає лідера й учасників ----------
+const ppl = () => S.players.filter(x => x.status !== "exiled").sort((a, b) => a.name.localeCompare(b.name, "uk"));
+function adminFields(p) {
+  const mem = new Set(p.members || []);
+  return `<fieldset class="admparty"><legend>🛠 ${esc(t("pt.admin"))}</legend>
+    <label>${esc(t("pt.leader"))}<select name="leader" required><option value="">—</option>${ppl().map(x => `<option value="${esc(x.id)}"${p.leader === x.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+    <label>${esc(t("pt.members"))} <input type="search" data-msearch placeholder="🔎 ${esc(t("pl.search"))}" aria-label="${esc(t("pl.search"))}"></label>
+    <div class="mpick" data-mpick>${ppl().map(x => { const o = partyOf(x.id), other = o && o.id !== p.id;
+      return `<label class="chk" data-n="${esc(x.name.toLowerCase())}"><input type="checkbox" name="mem" value="${esc(x.id)}"${mem.has(x.id) ? " checked" : ""}> ${esc(x.name)}${other ? ` <small class="hint">(${esc(o.short || o.name)})</small>` : ""}</label>`; }).join("")}</div>
+    <p class="hint">${esc(t("pt.adminHint"))}</p></fieldset>`;
+}
+function bindAdminFields(w) {
+  const sr = w.querySelector("[data-msearch]"), box = w.querySelector("[data-mpick]");
+  sr.oninput = () => { const q = sr.value.trim().toLowerCase(); box.querySelectorAll("[data-n]").forEach(l => l.hidden = !!q && !l.dataset.n.includes(q)); };
+  const ld = w.querySelector("[name=leader]");
+  ld.onchange = () => { const c = box.querySelector(`[value="${CSS.escape(ld.value)}"]`); if (c) c.checked = true; };
+}
+async function adminSave(p, isNew, v, f) {
+  const m = me(), leader = f.leader.value; if (!leader) return toast(t("pt.needLeader"), "err");
+  const id = isNew ? B.newId("ud_parties") : p.id;
+  const members = [...new Set([leader, ...[...f.querySelectorAll("[name=mem]:checked")].map(x => x.value)])];
+  // одна людина — одна партія: з інших партій прибираємо (крім тих, де вона лідер)
+  const ops = [], skip = [];
+  for (const o of S.parties.filter(x => x.id !== id && x.status !== "rejected")) {
+    const hit = members.filter(pid => (o.members || []).includes(pid)); if (!hit.length) continue;
+    const lead = hit.filter(pid => o.leader === pid); skip.push(...lead);
+    const rm = hit.filter(pid => o.leader !== pid);
+    if (rm.length) ops.push({ op: "update", c: "ud_parties", id: o.id, v: { members: (o.members || []).filter(x => !rm.includes(x)) } });
+  }
+  if (skip.includes(leader)) return toast(t("pt.leadsOther", { x: (player(leader) || {}).name || "?" }), "err");
+  const fin = members.filter(x => !skip.includes(x));
+  const base = { ...v, leader, members: fin };
+  ops.push(isNew ? { op: "set", c: "ud_parties", id, v: { ...base, status: "active", by: m ? m.id : "admin", at: B.now(), decidedBy: m ? m.id : "admin", decidedAt: B.now() } }
+    : { op: "update", c: "ud_parties", id, v: base });
+  if (await run(() => B.batch(ops), t("saved"))) {
+    if (skip.length) toast(t("pt.skipped", { x: skip.map(x => (player(x) || {}).name).join(", ") }), "err");
+    log("party", `🛠 ${v.name}: ${fin.length}`); closeModal(); if (isNew) go("narod/partii/" + id);
+  }
+}
+
 export function mount(root, parts) {
   const nw = root.querySelector("[data-pnew]"); if (nw) nw.onclick = () => form(null);
+  const na = root.querySelector("[data-padmnew]"); if (na) na.onclick = () => form(null, true);
+  const ea = root.querySelector("[data-padmedit]"); if (ea) ea.onclick = () => form(S.parties.find(x => x.id === parts[1]), true);
   const p = parts[1] && S.parties.find(x => x.id === parts[1]); if (!p) return;
   const m = me(), on = (sel, fn) => { const el = root.querySelector(sel); if (el) el.onclick = fn; };
   const upd = (v, msg, txt) => run(() => B.update("ud_parties", p.id, v), msg || t("saved")).then(ok => { if (ok && txt) log("party", `${p.name}: ${txt}`); return ok; });
